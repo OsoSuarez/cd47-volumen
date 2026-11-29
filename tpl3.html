@@ -891,6 +891,11 @@ function build(wh,tp){
 
 // ---------- render ----------
 function pmark(j){if(!agg.partial[j])return '';if(IMP&&curA?.estDay[j]){const miss=agg.temps.filter(t=>!agg.dT[j].has(t));return ` <span title="Estimado: ${miss.join(', ')} sin datos este día, completado con el promedio de los otros días" style="color:#8ec5ff;cursor:help">≈</span>`}const miss=agg.temps.filter(t=>!agg.dT[j].has(t));return ` <span title="Día incompleto: sin datos de ${miss.join(', ')}" style="color:#e5534b;cursor:help">⚠</span>`}
+// REGLA: el plan de Fountain9 trae la fecha de la carga sistémica (Ideal Order Date); el picking se hace
+// al día siguiente. En el simulador de volumen todas las fechas se muestran corridas +1 día (fecha de picking).
+// No aplica a Carga RXM ni a TR reales, que van por fecha de carga.
+function sh(d){const [y,m,dd]=d.split('-');return new Date(Date.UTC(+y,+m-1,+dd+1)).toISOString().slice(0,10)}
+function fmtP(d,long){return fmtD(sh(d),long)}
 function fmtD(d,long){const [y,m,dd]=d.split('-');const wd=DOW[new Date(+y,+m-1,+dd).getDay()];return long?`${wd} ${dd}/${m}/${y}`:`${wd} ${dd}/${m}`}
 function renderFiles(){
   const el=$('#files');
@@ -930,15 +935,16 @@ function persFor(d){
   for(let i=ref.length-1;i>=0;i--){const k=ref[i];const v=PERS_U[k]??PERS[k];if(v!=null)return v}
   return null}
 function capCalc(d){const p=persFor(d);return p==null?null:p*capCfg.prod*capCfg.hh}
-function capFor(d){if(capCfg.useSheet&&CAP_SHEET[d]!=null)return CAP_SHEET[d];return capCalc(d)}
+function capForP(p){if(capCfg.useSheet&&CAP_SHEET[p]!=null)return CAP_SHEET[p];return capCalc(p)}
+function capFor(d){return capForP(sh(d))}// d = fecha del plan; la capacidad es del día de picking
 function renderCapTbl(){
   // Las columnas son las fechas del plan cargado: si cambia el plan, cambian solas.
-  const days=agg?.dates?.length?agg.dates:Object.keys(CAP_SHEET);const lab=d=>fmtD(d);
+  const days=agg?.dates?.length?agg.dates.map(sh):Object.keys(CAP_SHEET);const lab=d=>fmtD(d);// days = fechas de picking (plan +1)
   let h='<thead><tr><th class="l">Día</th>'+days.map(d=>`<th>${lab(d)}</th>`).join('')+'</tr></thead><tbody>';
   h+='<tr><td class="l">Personal</td>'+days.map(d=>{const v=persFor(d);const est=PERS_U[d]==null&&PERS[d]==null;return `<td><input type="number" data-pers="${d}" value="${v??''}" min="0" step="1" style="width:64px${est?';color:#8ec5ff':''}" title="${est?'Estimado con el mismo día de la semana anterior. Cambialo si hace falta.':''}"></td>`}).join('')+'</tr>';
   h+='<tr><td class="l">Capacidad sheet</td>'+days.map(d=>`<td>${CAP_SHEET[d]!=null?nf.format(CAP_SHEET[d]):'<span style="color:#7f8994">—</span>'}</td>`).join('')+'</tr>';
   h+='<tr><td class="l">Calculada (personal × prod. × HH)</td>'+days.map(d=>{const c=capCalc(d);return `<td>${c==null?'—':nf.format(Math.round(c))}</td>`}).join('')+'</tr>';
-  h+='<tr><td class="l"><b>Usada en la gráfica</b></td>'+days.map(d=>{const c=capFor(d);return `<td><b>${c==null?'—':nf.format(Math.round(c))}</b></td>`}).join('')+'</tr></tbody>';
+  h+='<tr><td class="l"><b>Usada en la gráfica</b></td>'+days.map(d=>{const c=capForP(d);return `<td><b>${c==null?'—':nf.format(Math.round(c))}</b></td>`}).join('')+'</tr></tbody>';
   $('#capTbl').innerHTML=h;
   const sinSheet=days.filter(d=>CAP_SHEET[d]==null).length;
   let n=$('#capNote');if(!n){n=document.createElement('div');n.id='capNote';n.className='note';$('#capTbl').parentElement.after(n)}
@@ -946,7 +952,7 @@ function renderCapTbl(){
 }
 function renderAll(){
   const D=agg.dates;curA=D.length?build(whSel,tpSel):null;const A=curA;
-  $('#hdrRange').textContent=D.length?`${fmtD(D[0])} → ${fmtD(D.at(-1))}`:'—';
+  $('#hdrRange').textContent=D.length?`${fmtP(D[0])} → ${fmtP(D.at(-1))}`:'—';
   $('#scopeNote').textContent=D.length?`${tpSel==='all'?'':tpSel+' · '}${D.length} días · ${agg.whs.length} tiendas · ${nf.format(agg.keys)} combinaciones tienda×SKU×día`:'';
   if(!D.length||!A){$('#kpis').innerHTML='';['#chU','#chT'].forEach(id=>{$(id+' svg').innerHTML=''});$('#tps').innerHTML='';['#tDaily','#tU','#tT','#tTempT','#tTempU'].forEach(id=>$(id).innerHTML='<tr><td class="empty">Sin datos</td></tr>');return}
   const U=A.u,T=tArr(A);const sum=a=>a.reduce((x,y)=>x+y,0);
@@ -956,8 +962,8 @@ function renderAll(){
     [tLabel()+' totales',nf.format(Math.round(tt)),`${nf1.format(tt?tu/tt:0)} u. por tarea`],
     (()=>{const ok=D.map((_,j)=>IMP||!agg.partial[j]||tpSel!=='all'&&agg.dT[j].has(tpSel));const n=ok.filter(Boolean).length||D.length;const su=U.reduce((a,v,j)=>a+(ok[j]?v:0),0),st=T.reduce((a,v,j)=>a+(ok[j]?v:0),0);
       return ['Unidades / día prom.',nf.format(Math.round(su/n)),`${nf.format(Math.round(st/n))} tareas / día prom.`+(n<D.length?` · sobre ${n} días completos`:'')]})(),
-    ['Pico de unidades',nf.format(Math.round(U[pk])),fmtD(D[pk],true)],
-    ['Pico de tareas',nf.format(Math.round(T[pt])),fmtD(D[pt],true)],
+    ['Pico de unidades',nf.format(Math.round(U[pk])),fmtP(D[pk],true)],
+    ['Pico de tareas',nf.format(Math.round(T[pt])),fmtP(D[pt],true)],
   ].map(([l,v,s])=>`<div class="kpi"><div class="l">${l}</div><div class="v">${v}</div><div class="s">${s}</div></div>`).join('');
   bars('#chU',D,U,'#f5b800','unidades');
   renderCapTbl();
@@ -978,7 +984,7 @@ function bars(sel,D,V,color,unit,capRef,alt){
   if(capRef)D.forEach((d,i)=>{if(capRef[i]==null)return;const rx=ml+bw*i+bw*0.08,rw=bw*0.84,ry=y(capRef[i]),rh=Math.max(y(0)-ry,0);g+=`<rect x="${rx}" y="${ry}" width="${rw}" height="${rh}" fill="#41b8a8" opacity=".08"/>`});
   D.forEach((d,i)=>{const x=ml+bw*i+(bw-w)/2,yy=y(V[i]),h=y(0)-yy,r=Math.min(4,h,w/2);
     g+=h>0?`<path d="M${x},${y(0)}V${yy+r}q0,-${r} ${r},-${r}h${w-2*r}q${r},0 ${r},${r}V${y(0)}z" fill="${color}" opacity="${curA?.estDay[i]?.45:i===pk?1:.82}"${curA?.estDay[i]?' stroke="'+color+'" stroke-dasharray="3 2"':''}/>`:'';
-    const [,m,dd]=d.split('-');g+=`<text x="${x+w/2}" y="${H-mb+15}" fill="${curA?.estDay[i]?'#8ec5ff':agg.partial[i]?'#e5534b':'#b4bcc6'}" font-size="11" text-anchor="middle">${dd}/${m}</text><text x="${x+w/2}" y="${H-mb+28}" fill="#7f8994" font-size="10" text-anchor="middle">${DOW[new Date(d+'T12:00').getDay()]}</text>`;
+    const [,m,dd]=sh(d).split('-');g+=`<text x="${x+w/2}" y="${H-mb+15}" fill="${curA?.estDay[i]?'#8ec5ff':agg.partial[i]?'#e5534b':'#b4bcc6'}" font-size="11" text-anchor="middle">${dd}/${m}</text><text x="${x+w/2}" y="${H-mb+28}" fill="#7f8994" font-size="10" text-anchor="middle">${DOW[new Date(sh(d)+'T12:00').getDay()]}</text>`;
     if(i===pk)g+=`<text x="${x+w/2}" y="${yy-5}" fill="#eceff2" font-size="11.5" font-weight="600" text-anchor="middle">${nf.format(Math.round(V[i]))}</text>`;
     g+=`<rect class="hit" data-i="${i}" x="${ml+bw*i}" y="${mt}" width="${bw}" height="${H-mt-mb}" fill="transparent"/>`;
   });
@@ -1010,7 +1016,7 @@ function bars(sel,D,V,color,unit,capRef,alt){
   }
   svg.innerHTML=g;
   svg.querySelectorAll('.hit').forEach(r=>{
-    r.onmousemove=e=>{const i=+r.dataset.i;tip.style.display='block';tip.innerHTML=`${fmtD(D[i],true)}${curA?.estDay[i]?' · incluye estimado':agg.partial[i]?' ⚠ incompleto':''}<br><b>${nf.format(Math.round(V[i]))}</b> ${unit}`+(avg>0?`<br><span style="color:#7f8994">vs prom. semanal</span> <b>${V[i]>=avg?'+':''}${nf1.format((V[i]/avg-1)*100)}%</b>`:'')+(capRef&&capRef[i]!=null?(()=>{const n=V[i],c=capRef[i];if(!c)return `<br><span style="color:#7f8994">Necesidad</span> <b>${nf.format(Math.round(n))}</b> · <span style="color:#7f8994">Capacidad</span> <b>0</b><br><span style="color:#ff9d97;font-weight:700">✗ Fuera de capacidad</span>`;const u=n/c,dentro=n<=c;return `<div style="margin-top:6px;padding-top:6px;border-top:1px solid #2e353e"><span style="color:#7f8994">Necesidad</span> <b>${nf.format(Math.round(n))}</b><br><span style="color:#7f8994">Capacidad</span> <b>${nf.format(Math.round(c))}</b><br><span style="color:${dentro?'#9fe0a8':'#ff9d97'};font-weight:700">${dentro?'✓ Dentro':'✗ Fuera'} · usa ${nf1.format(u*100)}%</span><br><span style="color:${dentro?'#9fe0a8':'#ff9d97'}">${dentro?'Sobra':'Excede'} ${nf.format(Math.abs(Math.round(n-c)))} (${nf1.format(Math.abs(u-1)*100)}%)</span></div>`})():'')+(alt&&alt[i]!=null?(()=>{const a=alt[i],c=capRef?capRef[i]:null;const ok=c==null||a<=c;return `<div style="margin-top:6px;padding-top:6px;border-top:1px solid #2e353e"><span style="color:#ff7ad9;font-weight:700">● Con cambios</span> <b>${nf.format(Math.round(a))}</b>`+(c?`<br><span style="color:${ok?'#9fe0a8':'#ff9d97'};font-weight:700">${ok?'✓ Dentro':'✗ Fuera'} · usa ${nf1.format(a/c*100)}%</span>`:'')+`<br><span style="color:#7f8994">vs hoy</span> <b>${a-V[i]>0?'+':''}${nf.format(Math.round(a-V[i]))}</b></div>`})():'');const bb=box.getBoundingClientRect();let lx=e.clientX-bb.left+12;if(lx>bb.width-150)lx-=170;tip.style.left=lx+'px';tip.style.top=(e.clientY-bb.top-10)+'px';r.setAttribute('fill','#ffffff0d')};
+    r.onmousemove=e=>{const i=+r.dataset.i;tip.style.display='block';tip.innerHTML=`${fmtP(D[i],true)}${curA?.estDay[i]?' · incluye estimado':agg.partial[i]?' ⚠ incompleto':''}<br><b>${nf.format(Math.round(V[i]))}</b> ${unit}`+(avg>0?`<br><span style="color:#7f8994">vs prom. semanal</span> <b>${V[i]>=avg?'+':''}${nf1.format((V[i]/avg-1)*100)}%</b>`:'')+(capRef&&capRef[i]!=null?(()=>{const n=V[i],c=capRef[i];if(!c)return `<br><span style="color:#7f8994">Necesidad</span> <b>${nf.format(Math.round(n))}</b> · <span style="color:#7f8994">Capacidad</span> <b>0</b><br><span style="color:#ff9d97;font-weight:700">✗ Fuera de capacidad</span>`;const u=n/c,dentro=n<=c;return `<div style="margin-top:6px;padding-top:6px;border-top:1px solid #2e353e"><span style="color:#7f8994">Necesidad</span> <b>${nf.format(Math.round(n))}</b><br><span style="color:#7f8994">Capacidad</span> <b>${nf.format(Math.round(c))}</b><br><span style="color:${dentro?'#9fe0a8':'#ff9d97'};font-weight:700">${dentro?'✓ Dentro':'✗ Fuera'} · usa ${nf1.format(u*100)}%</span><br><span style="color:${dentro?'#9fe0a8':'#ff9d97'}">${dentro?'Sobra':'Excede'} ${nf.format(Math.abs(Math.round(n-c)))} (${nf1.format(Math.abs(u-1)*100)}%)</span></div>`})():'')+(alt&&alt[i]!=null?(()=>{const a=alt[i],c=capRef?capRef[i]:null;const ok=c==null||a<=c;return `<div style="margin-top:6px;padding-top:6px;border-top:1px solid #2e353e"><span style="color:#ff7ad9;font-weight:700">● Con cambios</span> <b>${nf.format(Math.round(a))}</b>`+(c?`<br><span style="color:${ok?'#9fe0a8':'#ff9d97'};font-weight:700">${ok?'✓ Dentro':'✗ Fuera'} · usa ${nf1.format(a/c*100)}%</span>`:'')+`<br><span style="color:#7f8994">vs hoy</span> <b>${a-V[i]>0?'+':''}${nf.format(Math.round(a-V[i]))}</b></div>`})():'');const bb=box.getBoundingClientRect();let lx=e.clientX-bb.left+12;if(lx>bb.width-150)lx-=170;tip.style.left=lx+'px';tip.style.top=(e.clientY-bb.top-10)+'px';r.setAttribute('fill','#ffffff0d')};
     r.onmouseleave=()=>{tip.style.display='none';r.setAttribute('fill','transparent')};
   });
 }
@@ -1028,11 +1034,11 @@ function renderTemp(D,A){
   $('#tps').querySelectorAll('.tp[data-t]').forEach(el=>el.onclick=()=>{tpSel=tpSel===el.dataset.t?'all':el.dataset.t;$('#selTp').value=tpSel;renderAll()});
   tempHdr=['Fecha',...ts,'Total'];tempRows={};
   for(const K of ['l','u']){
-    const rows=D.map((d,j)=>{const r=ts.map(t=>A.byT.get(t)[K][j]);return [fmtD(d,true),...r,r.reduce((a,b)=>a+b,0)]});tempRows[K]=rows;
+    const rows=D.map((d,j)=>{const r=ts.map(t=>A.byT.get(t)[K][j]);return [fmtP(d,true),...r,r.reduce((a,b)=>a+b,0)]});tempRows[K]=rows;
     const tot=tempHdr.slice(1).map((_,k)=>rows.reduce((a,r)=>a+r[k+1],0));const n=tempHdr.length;
     let h='<thead><tr><th class="l">Fecha</th>'+ts.map(t=>`<th>${tSt(t)[1]} ${esc(t)}</th>`).join('')+'<th class="tt">Total</th></tr></thead><tbody>';
     h+='<tr class="tot"><td class="l">Total</td>'+tot.map((v,k)=>`<td class="${k===n-2?'tt':''}">${nf.format(Math.round(v))}</td>`).join('')+'</tr>';
-    rows.forEach((r,j)=>{h+=`<tr><td class="l">${fmtD(D[j])}${pmark(j)}</td>`+r.slice(1).map((v,k)=>{const e=k<ts.length?A.est.has(ts[k]+'|'+j):A.estDay[j];return `<td class="${v?'':'z'}${k===n-2?' tt hi':''}${e?' est':''}">${e?'≈ ':''}${nf.format(Math.round(v))}</td>`}).join('')+'</tr>'});
+    rows.forEach((r,j)=>{h+=`<tr><td class="l">${fmtP(D[j])}${pmark(j)}</td>`+r.slice(1).map((v,k)=>{const e=k<ts.length?A.est.has(ts[k]+'|'+j):A.estDay[j];return `<td class="${v?'':'z'}${k===n-2?' tt hi':''}${e?' est':''}">${e?'≈ ':''}${nf.format(Math.round(v))}</td>`}).join('')+'</tr>'});
     h+='<tr class="tot"><td class="l">Promedio semanal (por día)</td>'+tot.map((v,k)=>`<td class="${k===n-2?'tt':''}">${nf.format(Math.round(v/rows.length))}</td>`).join('')+'</tr>';
     $(K==='l'?'#tTempT':'#tTempU').innerHTML=h+'</tbody>';
   }
@@ -1041,7 +1047,7 @@ function renderTemp(D,A){
 let dailyRows=[];
 function renderDaily(D,A){
   const T=tArr(A);const mxU=Math.max(...A.u),mxT=Math.max(...T);
-  dailyRows=D.map((d,i)=>[fmtD(d,true),A.u[i],A.l[i],A.u[i]/(A.l[i]||1),A.wh[i].size,A.sk[i].size]);
+  dailyRows=D.map((d,i)=>[fmtP(d,true),A.u[i],A.l[i],A.u[i]/(A.l[i]||1),A.wh[i].size,A.sk[i].size]);
   const hd=['Fecha (Final Order Date)','Unidades','Tareas (producto×tienda)','U. por tarea','Tiendas','SKUs'];
   let h='<thead><tr>'+hd.map((x,i)=>`<th class="${i?'':'l'}">${x}</th>`).join('')+'</tr></thead><tbody>';
   const tot=[0,0];dailyRows.forEach(r=>{tot[0]+=r[1];tot[1]+=r[2]});
@@ -1062,7 +1068,7 @@ function renderMat(K){
   matRows[K]=rows;
   const tot=D.map((_,j)=>rows.reduce((a,r)=>a+r.arr[j],0));const gt=tot.reduce((a,b)=>a+b,0);
   const ar=c=>so.c===c?(so.d>0?' ▲':' ▼'):'';
-  let h=`<thead><tr><th class="l" data-c="s">SKU ID${ar('s')}</th><th class="l">SKU Name</th><th class="l">Temp.</th><th data-c="bt">Batch Size${ar('bt')}</th>`+D.map((d,j)=>`<th data-c="${j}">${fmtD(d)}${ar(j)}</th>`).join('')+`<th data-c="tot">Total${ar('tot')}</th></tr></thead><tbody>`;
+  let h=`<thead><tr><th class="l" data-c="s">SKU ID${ar('s')}</th><th class="l">SKU Name</th><th class="l">Temp.</th><th data-c="bt">Batch Size${ar('bt')}</th>`+D.map((d,j)=>`<th data-c="${j}">${fmtP(d)}${ar(j)}</th>`).join('')+`<th data-c="tot">Total${ar('tot')}</th></tr></thead><tbody>`;
   h+=`<tr class="tot"><td class="l">Total</td><td class="l">${nf.format(rows.length)} SKUs</td><td></td><td></td>`+tot.map(v=>`<td>${nf.format(Math.round(v))}</td>`).join('')+`<td>${nf.format(Math.round(gt))}</td></tr>`;
   const lim=Math.min(rows.length,300);   // dibujar todo trababa la carga; Copiar sigue llevando todas
   for(let i=0;i<lim;i++){const r=rows[i];h+=`<tr><td class="l mono">${r.s}</td><td class="l nm" title="${esc(r.name)}">${esc(r.name)}</td><td class="tc">${tSt(r.tp)[1]} ${esc(r.tp)}</td><td>${r.bt}</td>`+r.arr.map((v,j)=>{const e=r.est?.has(j);return `<td class="${v?'':'z'}${e?' est':''}">${v?nf.format(Math.round(v)):0}</td>`}).join('')+`<td><b>${nf.format(Math.round(r.tot))}</b></td></tr>`}
@@ -2160,13 +2166,13 @@ function semDiaHtml(R,C){
   let h=`<div class="ptitle" style="margin:14px 0 8px">Propuesta día por día · total contra capacidad</div>`+
     `<div class="tbl"><table><thead><tr><th class="l">Día</th><th>Secos</th><th>Frío</th><th>Total</th><th>Capacidad</th><th class="l">Estado</th></tr></thead><tbody>`;
   O.forEach((d,j)=>{const rt=d.secos.req+d.frio.req,ct=d.secos.cap+d.frio.cap,ok=rt<=ct;
-    h+=`<tr><td class="l">${fmtD(agg.dates[j],true)}</td><td>${nf.format(d.secos.req)}</td><td>${nf.format(d.frio.req)}</td><td style="color:${ok?'inherit':'#ff9d97'}"><b>${nf.format(rt)}</b></td><td>${nf.format(ct)}</td><td class="l" style="color:${ok?'#9fe0a8':'#ff9d97'}">${ok?'✔ OK':'⚠ Se pasa +'+nf.format(rt-ct)}</td></tr>`});
+    h+=`<tr><td class="l">${fmtP(agg.dates[j],true)}</td><td>${nf.format(d.secos.req)}</td><td>${nf.format(d.frio.req)}</td><td style="color:${ok?'inherit':'#ff9d97'}"><b>${nf.format(rt)}</b></td><td>${nf.format(ct)}</td><td class="l" style="color:${ok?'#9fe0a8':'#ff9d97'}">${ok?'✔ OK':'⚠ Se pasa +'+nf.format(rt-ct)}</td></tr>`});
   h+=`</tbody></table></div><div class="note">Optimizador: ${nf.format(o.ajustes||0)} ajustes de ${MODELO==='RXX'?'Min':'Max'} en ${o.rondas||0} ronda${o.rondas===1?'':'s'}, recalculando contra el simulador cada vez.`+
     (o.ubic?` Para lograrlo pide <b>${nf.format(o.ubic)} ubicaciones de picking más</b> en ${nf.format(R.sku.filter(x=>x.extra).length)} SKUs de alta rotación (${R.G.filter(g=>g.extra).sort((a,b)=>b.extra-a.extra).slice(0,6).map(g=>g.k+' '+g.extra).join(', ')}); filtrá la tabla por la columna Ubicaciones extra.`:'')+
     (o.dias===0?` <b>Todos los días entran.</b>`:
       ` No alcanza: en el peor día faltan ${nf.format(o.deficit.total)} reabastos en total.`+
       (o.motivo==='sin_palancas'?` Ya no quedan palancas: todos los SKUs de esa zona están en su techo (lo que entra en la ubicación, los días de frío que fijaste o el ${(OCUP_TOPE*100).toFixed(0)}% de ocupación del grupo).`:''))+
-    (o.frio?`<br><b>Frío no entra con los días que fijaste, y no es un problema de Min/Max:</b> su demanda viene en picos (muchos SKUs se piden un solo día por semana). El ${fmtD(o.frio.diaPico,true)} tienen pedidos <b>${nf.format(o.frio.activos)} SKUs de frío distintos</b>, y con estos Min/Max unos ${nf.format(o.frio.pico+C.capF)} necesitan reabasto ese día contra una capacidad de ${nf.format(C.capF)}. Probé más días de frío, más batches para los lentos y Min sobre el promedio: ninguno lo baja de ${nf.format(o.frioPico?o.frioPico.pico:o.frio.pico+C.capF)}, porque cuando la demanda de la semana llega en un solo día, el reabasto cae ese mismo día. Las salidas que sí funcionan: (1) <b>sumar capacidad en frío</b>, en promedio ${nf.format(o.frio.extraDia)} reabastos más por día (unas ${nf1.format(o.frio.horasDia)} horas-persona) y ${nf.format(o.frio.pico)} en el peor día (unas ${nf1.format(o.frio.horasPico)} horas-persona); o (2) <b>anticipar</b>: el día anterior a un pico, reponer hasta el Max los SKUs de frío que se van a pedir, para correr parte de la carga a un día más liviano.`:'')+`</div>`;
+    (o.frio?`<br><b>Frío no entra con los días que fijaste, y no es un problema de Min/Max:</b> su demanda viene en picos (muchos SKUs se piden un solo día por semana). El ${fmtP(o.frio.diaPico,true)} tienen pedidos <b>${nf.format(o.frio.activos)} SKUs de frío distintos</b>, y con estos Min/Max unos ${nf.format(o.frio.pico+C.capF)} necesitan reabasto ese día contra una capacidad de ${nf.format(C.capF)}. Probé más días de frío, más batches para los lentos y Min sobre el promedio: ninguno lo baja de ${nf.format(o.frioPico?o.frioPico.pico:o.frio.pico+C.capF)}, porque cuando la demanda de la semana llega en un solo día, el reabasto cae ese mismo día. Las salidas que sí funcionan: (1) <b>sumar capacidad en frío</b>, en promedio ${nf.format(o.frio.extraDia)} reabastos más por día (unas ${nf1.format(o.frio.horasDia)} horas-persona) y ${nf.format(o.frio.pico)} en el peor día (unas ${nf1.format(o.frio.horasPico)} horas-persona); o (2) <b>anticipar</b>: el día anterior a un pico, reponer hasta el Max los SKUs de frío que se van a pedir, para correr parte de la carga a un día más liviano.`:'')+`</div>`;
   return h;
 }
 
@@ -2177,7 +2183,7 @@ function semTransHtml(R,C){
     `<div class="tbl"><table><thead><tr><th class="l">Día</th><th>Cap. secos</th><th>Secos con Min V L</th><th>Secos con Min transición</th><th>Cap. frío</th><th>Frío con Min V L</th><th>Frío con Min transición</th><th>Unidades movidas (transición)</th></tr></thead><tbody>`;
   const c=(v,cap)=>`<td style="color:${v>cap?'#ff9d97':'inherit'}">${nf.format(v)}</td>`;
   agg.dates.forEach((d,j)=>{const a=A.out[j],b=B.out[j];
-    h+=`<tr><td class="l">${fmtD(d,true)}</td><td>${nf.format(C.capS)}</td>${c(a.secos,C.capS)}${c(b.secos,C.capS)}<td>${nf.format(C.capF)}</td>${c(a.frio,C.capF)}${c(b.frio,C.capF)}<td>${nf.format(Math.round(b.u))}</td></tr>`});
+    h+=`<tr><td class="l">${fmtP(d,true)}</td><td>${nf.format(C.capS)}</td>${c(a.secos,C.capS)}${c(b.secos,C.capS)}<td>${nf.format(C.capF)}</td>${c(a.frio,C.capF)}${c(b.frio,C.capF)}<td>${nf.format(Math.round(b.u))}</td></tr>`});
   h+=`<tr class="tot"><td class="l">Semana</td><td></td><td>${nf.format(A.out.reduce((x,o)=>x+o.secos,0))}</td><td>${nf.format(B.out.reduce((x,o)=>x+o.secos,0))}</td><td></td><td>${nf.format(A.out.reduce((x,o)=>x+o.frio,0))}</td><td>${nf.format(B.out.reduce((x,o)=>x+o.frio,0))}</td><td>${nf.format(Math.round(B.u))}</td></tr></tbody></table></div>`+
     `<div class="note">Con Min de la V L: <b>${A.dias} de ${R.nD} días</b> sobre capacidad. Con Min de transición: <b>${B.dias} de ${R.nD} días</b>. Stock en picking al cierre de la semana: ${nf.format(Math.round(A.stockFin))} u. con la V L contra <b>${nf.format(Math.round(B.stockFin))} u.</b> con transición (hoy hay ${nf.format(Math.round(A.stockIni))} u.).</div>`+
     (R.faltaAlm?`<div class="note">El Min de transición de la tabla ya está <b>recortado a lo que hay hoy</b> en picking más almacenamiento. Para llegar al ideal faltarían ${nf.format(Math.round(R.uFaltaAlm))} u. en ${nf.format(R.faltaAlm)} SKUs (columna "Falta para el ideal"): eso depende de compras y de lo que entre de proveedores.</div>`:'')+`</div>`;
@@ -2363,7 +2369,7 @@ function renderSim(){
   R.D.forEach((d,j)=>{const o=R.out[j];const rs=o.secos.req,rf=o.frio.req,rt=rs+rf,okZ=!overDays[j],sg=sug(rs,rf);
     sS+=rs;sF+=rf;if(okZ)dZ++;if(sg.ok)dOkSug++;
     const est=okZ?'<span style="color:#9fe0a8;font-weight:600">✔ OK</span>':'<span style="color:#ff9d97;font-weight:600">⚠ Falta</span>';
-    h+=`<tr><td class="l">${fmtD(d)}</td><td>${nf.format(rs)}</td><td>${nf.format(rf)}</td><td style="${B}">${red(rt,capTot)}</td><td style="${B}">${pct(rt,capTot)}</td><td class="l">${est}</td><td class="l" style="white-space:normal;min-width:130px;color:${okZ?'#7f8994':sg.ok?'#ffd99a':'#ff9d97'}">${sg.txt}</td>${PO?(()=>{const p=PO[j],cs=p.secos.req,cf=p.frio.req,ok=cs+cf<=capTot;if(ok)pOk++;prS+=cs;prF+=cf;return `<td style="background:#1f1424">${red(cs+cf,capTot)} <span style="color:#7f8994;font-size:11px;font-family:inherit;font-weight:400">(${nf.format(cs)}/${nf.format(cf)})</span></td><td class="l" style="background:#1f1424">${ok?'<span style="color:#9fe0a8;font-weight:600">✔ OK</span>':'<span style="color:#ff9d97;font-weight:600">⚠ Falta</span>'}</td>`})():''}</tr>`});
+    h+=`<tr><td class="l">${fmtP(d)}</td><td>${nf.format(rs)}</td><td>${nf.format(rf)}</td><td style="${B}">${red(rt,capTot)}</td><td style="${B}">${pct(rt,capTot)}</td><td class="l">${est}</td><td class="l" style="white-space:normal;min-width:130px;color:${okZ?'#7f8994':sg.ok?'#ffd99a':'#ff9d97'}">${sg.txt}</td>${PO?(()=>{const p=PO[j],cs=p.secos.req,cf=p.frio.req,ok=cs+cf<=capTot;if(ok)pOk++;prS+=cs;prF+=cf;return `<td style="background:#1f1424">${red(cs+cf,capTot)} <span style="color:#7f8994;font-size:11px;font-family:inherit;font-weight:400">(${nf.format(cs)}/${nf.format(cf)})</span></td><td class="l" style="background:#1f1424">${ok?'<span style="color:#9fe0a8;font-weight:600">✔ OK</span>':'<span style="color:#ff9d97;font-weight:600">⚠ Falta</span>'}</td>`})():''}</tr>`});
   const nDs=R.D.length,rW=sS+sF,capW=capTot*nDs;
   h+=`<tr style="border-top:2px solid #3a414a"><td class="l"><b>Semana</b></td><td><b>${nf.format(sS)}</b></td><td><b>${nf.format(sF)}</b></td><td style="${B}"><b>${red(rW,capW)}</b></td><td style="${B}">${pct(rW,capW)}</td><td class="l"><b>${dZ}/${nDs} OK</b></td><td class="l"></td>${PO?`<td style="background:#2a1830"><b>${red(prS+prF,capW)}</b> <span style="color:#7f8994;font-size:11px;font-family:inherit;font-weight:400">(${nf.format(prS)}/${nf.format(prF)})</span></td><td class="l" style="background:#2a1830"><b>${pOk}/${nDs} OK</b></td>`:''}</tr>`;
   DT.innerHTML=h+'</tbody>';
