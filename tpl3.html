@@ -370,7 +370,8 @@ table.cmp td.hi{color:var(--yellow2)}
         <div class="toolbar" style="row-gap:8px">
           <label>Productividad (reab./HH) <input type="number" id="cProd" value="65" min="0" step="0.5" style="width:80px"></label>
           <label>Horas hombre <input type="number" id="cHH" value="6.5" min="0" step="0.5" style="width:80px"></label>
-          <label><input type="checkbox" id="cUseSheet" checked> Usar capacidad del sheet</label>
+          <label>Personal promedio <input type="number" id="cPersGen" min="0" step="1" style="width:80px" placeholder="ej. 28"></label>
+          <label title="Usa el personal promedio para todos los días del plan, en vez del que cargues día por día."><input type="checkbox" id="cPersAll"> Aplicar a todos los días</label>
         </div>
         <div class="tbl" style="margin-top:10px"><table id="capTbl"></table></div>
       </div>
@@ -920,14 +921,17 @@ function cur(){return curA}
 function tArr(A){return A.l}
 function tLabel(){return 'Tareas'}
 
-const CAP_SHEET={"2026-11-03": 11700, "2026-11-04": 11700, "2026-11-05": 11700, "2026-11-06": 11700, "2026-11-07": 11700, "2026-11-08": 0, "2026-11-09": 10200, "2026-11-10": 11700, "2026-11-11": 11700, "2026-11-12": 11700};
 const PERS={"2026-11-03": 28, "2026-11-04": 28, "2026-11-05": 28, "2026-11-06": 28, "2026-11-07": 28, "2026-11-08": 0, "2026-11-09": 25, "2026-11-10": 28, "2026-11-11": 28, "2026-11-12": 28};
-const capCfg={prod:65,hh:6.5,useSheet:true};
+const capCfg={prod:65,hh:6.5,gen:null,all:false};
+// Productividad, horas hombre y personal promedio quedan guardados en este navegador.
+try{Object.assign(capCfg,JSON.parse(localStorage.getItem('cd47_cap')||'{}'))}catch(e){}
+function guardarCap(){try{localStorage.setItem('cd47_cap',JSON.stringify(capCfg))}catch(e){}}
 // Personal cargado a mano por fecha (queda guardado en este navegador).
 let PERS_U={};try{PERS_U=JSON.parse(localStorage.getItem('cd47_pers')||'{}')||{}}catch(e){PERS_U={}}
 function guardarPers(){try{localStorage.setItem('cd47_pers',JSON.stringify(PERS_U))}catch(e){}}
 // Personal de un día: lo que cargaste > el del sheet > el del mismo día de la semana más reciente que haya.
 function persFor(d){
+  if(capCfg.all&&capCfg.gen!=null)return capCfg.gen;
   if(PERS_U[d]!=null)return PERS_U[d];
   if(PERS[d]!=null)return PERS[d];
   const dow=new Date(d+'T12:00:00').getDay();
@@ -935,20 +939,18 @@ function persFor(d){
   for(let i=ref.length-1;i>=0;i--){const k=ref[i];const v=PERS_U[k]??PERS[k];if(v!=null)return v}
   return null}
 function capCalc(d){const p=persFor(d);return p==null?null:p*capCfg.prod*capCfg.hh}
-function capForP(p){if(capCfg.useSheet&&CAP_SHEET[p]!=null)return CAP_SHEET[p];return capCalc(p)}
+function capForP(p){return capCalc(p)}
 function capFor(d){return capForP(sh(d))}// d = fecha del plan; la capacidad es del día de picking
 function renderCapTbl(){
-  // Las columnas son las fechas del plan cargado: si cambia el plan, cambian solas.
-  const days=agg?.dates?.length?agg.dates.map(sh):Object.keys(CAP_SHEET);const lab=d=>fmtD(d);// days = fechas de picking (plan +1)
+  // Las columnas son las fechas de picking del plan cargado (plan +1): si cambia el plan, cambian solas.
+  const days=agg?.dates?.length?agg.dates.map(sh):[];const lab=d=>fmtD(d);
+  const fijo=capCfg.all&&capCfg.gen!=null;
   let h='<thead><tr><th class="l">Día</th>'+days.map(d=>`<th>${lab(d)}</th>`).join('')+'</tr></thead><tbody>';
-  h+='<tr><td class="l">Personal</td>'+days.map(d=>{const v=persFor(d);const est=PERS_U[d]==null&&PERS[d]==null;return `<td><input type="number" data-pers="${d}" value="${v??''}" min="0" step="1" style="width:64px${est?';color:#8ec5ff':''}" title="${est?'Estimado con el mismo día de la semana anterior. Cambialo si hace falta.':''}"></td>`}).join('')+'</tr>';
-  h+='<tr><td class="l">Capacidad sheet</td>'+days.map(d=>`<td>${CAP_SHEET[d]!=null?nf.format(CAP_SHEET[d]):'<span style="color:#7f8994">—</span>'}</td>`).join('')+'</tr>';
-  h+='<tr><td class="l">Calculada (personal × prod. × HH)</td>'+days.map(d=>{const c=capCalc(d);return `<td>${c==null?'—':nf.format(Math.round(c))}</td>`}).join('')+'</tr>';
-  h+='<tr><td class="l"><b>Usada en la gráfica</b></td>'+days.map(d=>{const c=capForP(d);return `<td><b>${c==null?'—':nf.format(Math.round(c))}</b></td>`}).join('')+'</tr></tbody>';
+  h+='<tr><td class="l">Personal</td>'+days.map(d=>{const v=persFor(d);const est=!fijo&&PERS_U[d]==null&&PERS[d]==null;return `<td><input type="number" data-pers="${d}" value="${v??''}" min="0" step="1" ${fijo?'disabled ':''}style="width:64px${est?';color:#8ec5ff':''}" title="${fijo?'Aplicado el personal promedio a todos los días.':est?'Estimado con el mismo día de la semana anterior. Cambialo si hace falta.':''}"></td>`}).join('')+'</tr>';
+  h+='<tr><td class="l"><b>Capacidad (personal × prod. × HH)</b></td>'+days.map(d=>{const c=capForP(d);return `<td><b>${c==null?'—':nf.format(Math.round(c))}</b></td>`}).join('')+'</tr></tbody>';
   $('#capTbl').innerHTML=h;
-  const sinSheet=days.filter(d=>CAP_SHEET[d]==null).length;
   let n=$('#capNote');if(!n){n=document.createElement('div');n.id='capNote';n.className='note';$('#capTbl').parentElement.after(n)}
-  n.innerHTML=sinSheet?`${sinSheet} de ${days.length} días del plan no están en el sheet de capacidad: para esos se usa personal × productividad × horas. El personal en <span style="color:#8ec5ff">celeste</span> es estimado con el mismo día de la semana anterior; lo que cambies queda guardado en este navegador.`:'';
+  n.innerHTML=fijo?`Personal promedio de <b>${capCfg.gen}</b> aplicado a todos los días. Queda guardado en este navegador.`:'El personal en <span style="color:#8ec5ff">celeste</span> es estimado con el mismo día de la semana anterior; lo que cambies queda guardado en este navegador.';
 }
 function renderAll(){
   const D=agg.dates;curA=D.length?build(whSel,tpSel):null;const A=curA;
@@ -968,7 +970,7 @@ function renderAll(){
   bars('#chU',D,U,'#f5b800','unidades');
   renderCapTbl();
   const capRef=D.map(d=>capFor(d));
-  $('#capT').textContent='Tareas por día · línea verde = capacidad ('+(capCfg.useSheet?'sheet':'calculada')+')';
+  $('#capT').textContent='Tareas por día · línea verde = capacidad (personal × productividad × HH)';
   bars('#chT',D,T,'#41b8a8','tareas',capRef);
   renderTemp(D,A);renderDaily(D,A);renderMat('U');renderMat('T');
 }
@@ -1353,9 +1355,11 @@ $('#grpBox').oninput=e=>{const k=e.target.dataset.gdoi;if(!k)return;const v=pars
 $('#grpBox').onchange=e=>{const k=e.target.dataset.garea;if(!k)return;GROUPS[k].area=e.target.value;renderPolicy();renderMM();renderSim()};
 $('#mmFlujo').onchange=()=>{mmShow=300;renderMM()};
 $('#capTbl').onchange=e=>{const d=e.target.dataset.pers;if(!d)return;const v=parseFloat(e.target.value);if(isNaN(v))delete PERS_U[d];else PERS_U[d]=v;guardarPers();renderAll()};
-$('#cProd').oninput=()=>{capCfg.prod=parseFloat($('#cProd').value)||0;renderAll()};
-$('#cHH').oninput=()=>{capCfg.hh=parseFloat($('#cHH').value)||0;renderAll()};
-$('#cUseSheet').onchange=()=>{capCfg.useSheet=$('#cUseSheet').checked;renderAll()};
+$('#cProd').oninput=()=>{capCfg.prod=parseFloat($('#cProd').value)||0;guardarCap();renderAll()};
+$('#cHH').oninput=()=>{capCfg.hh=parseFloat($('#cHH').value)||0;guardarCap();renderAll()};
+$('#cProd').value=capCfg.prod;$('#cHH').value=capCfg.hh;$('#cPersGen').value=capCfg.gen??'';$('#cPersAll').checked=!!capCfg.all;
+$('#cPersGen').oninput=()=>{const v=parseFloat($('#cPersGen').value);capCfg.gen=isNaN(v)?null:v;guardarCap();renderAll()};
+$('#cPersAll').onchange=()=>{capCfg.all=$('#cPersAll').checked;if(capCfg.all&&capCfg.gen==null){const v=parseFloat($('#cPersGen').value);if(!isNaN(v))capCfg.gen=v}guardarCap();renderAll()};
 
 $('#revQ').oninput=()=>renderRev();
 $('#revCopy').onclick=()=>{if(!revRows.length)return;const L=['SKU ID\tSKU Name\tGrupo\tTemp.\tBatch plan\tCant. empaque V L\tVolumen V L\tStock Min\tStock Max\tDemanda prom/día\tPico diario\tMotivo\tQué revisar'];revRows.forEach(r=>L.push([r.s,r.name,r.grp,r.temp,rn(r.pb),rn(r.ve),rn(r.vol),rn(r.min),rn(r.max),r.dem?dec(r.prom):'',r.dem?rn(r.pico):'',r.motivo,r.sug].join('\t')));copy(L.join('\n'),'Lista para revisar copiada')};
