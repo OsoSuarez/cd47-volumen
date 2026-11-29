@@ -372,6 +372,7 @@ table.cmp td.hi{color:var(--yellow2)}
           <label>Horas hombre <input type="number" id="cHH" value="6.5" min="0" step="0.5" style="width:80px"></label>
           <label>Personal promedio <input type="number" id="cPersGen" min="0" step="1" style="width:80px" placeholder="ej. 28"></label>
           <label title="Usa el personal promedio para todos los días del plan, en vez del que cargues día por día."><input type="checkbox" id="cPersAll"> Aplicar a todos los días</label>
+          <label title="Las líneas que superan la capacidad del día (personal × prod. × HH) pasan al día siguiente, de a tiendas completas. Los reabastos se recalculan con esa demanda. Carga RXM no se ve afectada."><input type="checkbox" id="cTope"> Tope de líneas por día (lo que sobra pasa al siguiente)</label>
         </div>
         <div class="tbl" style="margin-top:10px"><table id="capTbl"></table></div>
       </div>
@@ -922,7 +923,7 @@ function tArr(A){return A.l}
 function tLabel(){return 'Tareas'}
 
 const PERS={"2026-11-03": 28, "2026-11-04": 28, "2026-11-05": 28, "2026-11-06": 28, "2026-11-07": 28, "2026-11-08": 0, "2026-11-09": 25, "2026-11-10": 28, "2026-11-11": 28, "2026-11-12": 28};
-const capCfg={prod:65,hh:6.5,gen:null,all:false};
+const capCfg={prod:65,hh:6.5,gen:null,all:false,tope:false};
 // Productividad, horas hombre y personal promedio quedan guardados en este navegador.
 try{Object.assign(capCfg,JSON.parse(localStorage.getItem('cd47_cap')||'{}'))}catch(e){}
 function guardarCap(){try{localStorage.setItem('cd47_cap',JSON.stringify(capCfg))}catch(e){}}
@@ -950,7 +951,8 @@ function renderCapTbl(){
   h+='<tr><td class="l"><b>Capacidad (personal × prod. × HH)</b></td>'+days.map(d=>{const c=capForP(d);return `<td><b>${c==null?'—':nf.format(Math.round(c))}</b></td>`}).join('')+'</tr></tbody>';
   $('#capTbl').innerHTML=h;
   let n=$('#capNote');if(!n){n=document.createElement('div');n.id='capNote';n.className='note';$('#capTbl').parentElement.after(n)}
-  n.innerHTML=fijo?`Personal promedio de <b>${capCfg.gen}</b> aplicado a todos los días. Queda guardado en este navegador.`:'El personal en <span style="color:#8ec5ff">celeste</span> es estimado con el mismo día de la semana anterior; lo que cambies queda guardado en este navegador.';
+  const pz=agg?.pasa;const tn=capCfg.tope&&pz&&pz.some(x=>x)?` <b>Tope activo:</b> pasan al día siguiente ${agg.dates.map((d,j)=>pz[j]?fmtP(d)+': '+nf.format(pz[j])+' líneas':'').filter(Boolean).join(' · ')}.`:(capCfg.tope?' <b>Tope activo:</b> ningún día supera la capacidad.':'');
+  n.innerHTML=tn+(fijo?`Personal promedio de <b>${capCfg.gen}</b> aplicado a todos los días. Queda guardado en este navegador.`:'El personal en <span style="color:#8ec5ff">celeste</span> es estimado con el mismo día de la semana anterior; lo que cambies queda guardado en este navegador.');
 }
 function renderAll(){
   const D=agg.dates;curA=D.length?build(whSel,tpSel):null;const A=curA;
@@ -1354,12 +1356,14 @@ $('#areaBox').onclick=e=>{const a=e.target.dataset.heredar;if(!a)return;for(cons
 $('#grpBox').oninput=e=>{const k=e.target.dataset.gdoi;if(!k)return;const v=parseFloat(e.target.value);if(v>0)DOI_GRP[k]=v;else delete DOI_GRP[k];refreshApl();renderMM();renderSim()};
 $('#grpBox').onchange=e=>{const k=e.target.dataset.garea;if(!k)return;GROUPS[k].area=e.target.value;renderPolicy();renderMM();renderSim()};
 $('#mmFlujo').onchange=()=>{mmShow=300;renderMM()};
-$('#capTbl').onchange=e=>{const d=e.target.dataset.pers;if(!d)return;const v=parseFloat(e.target.value);if(isNaN(v))delete PERS_U[d];else PERS_U[d]=v;guardarPers();renderAll()};
-$('#cProd').oninput=()=>{capCfg.prod=parseFloat($('#cProd').value)||0;guardarCap();renderAll()};
-$('#cHH').oninput=()=>{capCfg.hh=parseFloat($('#cHH').value)||0;guardarCap();renderAll()};
+$('#capTbl').onchange=e=>{const d=e.target.dataset.pers;if(!d)return;const v=parseFloat(e.target.value);if(isNaN(v))delete PERS_U[d];else PERS_U[d]=v;guardarPers();aplicarTRHoy()};
+$('#cProd').oninput=()=>{capCfg.prod=parseFloat($('#cProd').value)||0;guardarCap();aplicarTRHoy()};
+$('#cHH').oninput=()=>{capCfg.hh=parseFloat($('#cHH').value)||0;guardarCap();aplicarTRHoy()};
 $('#cProd').value=capCfg.prod;$('#cHH').value=capCfg.hh;$('#cPersGen').value=capCfg.gen??'';$('#cPersAll').checked=!!capCfg.all;
-$('#cPersGen').oninput=()=>{const v=parseFloat($('#cPersGen').value);capCfg.gen=isNaN(v)?null:v;guardarCap();renderAll()};
-$('#cPersAll').onchange=()=>{capCfg.all=$('#cPersAll').checked;if(capCfg.all&&capCfg.gen==null){const v=parseFloat($('#cPersGen').value);if(!isNaN(v))capCfg.gen=v}guardarCap();renderAll()};
+$('#cPersGen').oninput=()=>{const v=parseFloat($('#cPersGen').value);capCfg.gen=isNaN(v)?null:v;guardarCap();aplicarTRHoy()};
+$('#cPersAll').onchange=()=>{capCfg.all=$('#cPersAll').checked;if(capCfg.all&&capCfg.gen==null){const v=parseFloat($('#cPersGen').value);if(!isNaN(v))capCfg.gen=v}guardarCap();aplicarTRHoy()};
+$('#cTope').checked=!!capCfg.tope;
+$('#cTope').onchange=()=>{capCfg.tope=$('#cTope').checked;guardarCap();aplicarTRHoy()};
 
 $('#revQ').oninput=()=>renderRev();
 $('#revCopy').onclick=()=>{if(!revRows.length)return;const L=['SKU ID\tSKU Name\tGrupo\tTemp.\tBatch plan\tCant. empaque V L\tVolumen V L\tStock Min\tStock Max\tDemanda prom/día\tPico diario\tMotivo\tQué revisar'];revRows.forEach(r=>L.push([r.s,r.name,r.grp,r.temp,rn(r.pb),rn(r.ve),rn(r.vol),rn(r.min),rn(r.max),r.dem?dec(r.prom):'',r.dem?rn(r.pico):'',r.motivo,r.sug].join('\t')));copy(L.join('\n'),'Lista para revisar copiada')};
@@ -1593,7 +1597,7 @@ function shiftFrac(){
 function planRXM(C){
   const DA=agg.dates,nDA=DA.length,hoyD=hoyBA();let j0=0;while(j0<nDA-1&&DA[j0]<hoyD)j0++;
   const D=DA.slice(j0),nD=D.length,H=7,raw=new Map();
-  for(let i=0;i<agg.M.q.length;i++){const s=agg.M.s[i];let r=raw.get(s);if(!r){r=new Float64Array(nDA);raw.set(s,r)}r[agg.M.d[i]]+=agg.M.q[i]}
+  for(let i=0;i<(agg.Mpre||agg.M).q.length;i++){const s=(agg.Mpre||agg.M).s[i];let r=raw.get(s);if(!r){r=new Float64Array(nDA);raw.set(s,r)}r[(agg.Mpre||agg.M).d[i]]+=(agg.Mpre||agg.M).q[i]}
   const poolOf=t=>t==='Ambiente'?'secos':(t==='Refrigerado'||t==='Congelado')?'frio':t==='Fruver'?(C.fr==='frio'?'frio':'secos'):null;
   const tol=rxmTolPct()/100,items=[];
   const rawK=new Map(raw);if(RXW)for(const s of RXW.keys())if(!rawK.has(s))rawK.set(s,new Float64Array(nDA));
@@ -2464,6 +2468,30 @@ function aggTemps(){
   agg.dT=dT;agg.partial=dT.map(x=>x.size<agg.temps.length);
 }
 function aplicarTRHoy(enRecompute){
+  const r=aplicarTRHoy0(true);topear();if(!enRecompute)renderAll();return r}
+// Tope de lineas por dia: lo que supera la capacidad pasa al dia siguiente (tiendas completas, las de mayor codigo primero).
+// agg.Mpre guarda la demanda sin tope (plan + TR real): Carga RXM sigue usandola.
+function topear(){
+  agg.Mpre=agg.M;agg.pasa=null;
+  if(!capCfg.tope)return;
+  const M=agg.M,nD=agg.dates.length,N={w:[],s:[],d:[],q:[]},pasa=new Array(nD).fill(0);
+  let carry=new Map();// w|s -> [w,s,q]
+  const porD=agg.dates.map(()=>new Map());
+  for(let i=0;i<M.q.length;i++){const m=porD[M.d[i]],k=M.w[i]+'|'+M.s[i];const a=m.get(k);if(a)a[2]+=M.q[i];else m.set(k,[M.w[i],M.s[i],M.q[i]])}
+  for(let j=0;j<nD;j++){
+    const cur=porD[j];for(const [k,a] of carry){const b=cur.get(k);if(b)b[2]+=a[2];else cur.set(k,a)}
+    carry=new Map();
+    const cap=capFor(agg.dates[j]);
+    if(cap!=null&&j<nD-1&&cur.size>cap){
+      const porW=new Map();for(const [k,a] of cur){let l=porW.get(a[0]);if(!l)porW.set(a[0],l=[]);l.push(k)}
+      const ws=[...porW.keys()].sort((x,y)=>y-x);let n=cur.size;
+      for(const w of ws){if(n<=cap)break;for(const k of porW.get(w)){carry.set(k,cur.get(k));cur.delete(k)}n-=porW.get(w).length;pasa[j]+=porW.get(w).length}
+    }
+    for(const a of cur.values()){N.w.push(a[0]);N.s.push(a[1]);N.d.push(j);N.q.push(a[2])}
+  }
+  agg.M=N;agg.pasa=pasa;aggTemps();
+}
+function aplicarTRHoy0(enRecompute){
   demHoy=null;
   if(!agg||!agg.Mplan)return false;
   const hubo=agg.M!==agg.Mplan;agg.M=agg.Mplan;
