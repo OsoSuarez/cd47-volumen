@@ -1385,6 +1385,7 @@ const isOne=v=>String(v??'').trim().replace(/\.0+$/,'')==='1';
 const zoneExcl=z=>/MRM|COMBI|BIN|CNC/.test(String(z).toUpperCase());
 const difer=(z,u)=>/DIFEREN/.test((String(z)+' '+String(u)).toUpperCase());
 function initPool(){for(const g in OCC){const k=pkey(g);if(!POOL[k])POOL[k]={E:OCC[g].E,F:OCC[g].F}}}
+function nrm(s){return String(s).replace(/[\s_]+/g,'').toLowerCase()}
 async function readTable(file,need){
   if(file.size===0)throw new Error('El archivo está vacío (0 bytes).');
   if(/\.xlsx?$/i.test(file.name)){
@@ -1392,7 +1393,7 @@ async function readTable(file,need){
     const wb=XLSX.read(await file.arrayBuffer(),{type:'array'});
     for(const sn of wb.SheetNames){
       const rows=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,raw:true,defval:''});
-      const hi=rows.findIndex(r=>need.every(n=>r.some(c=>String(c).trim().toLowerCase()===n.toLowerCase())));
+      const hi=rows.findIndex(r=>need.every(n=>r.some(c=>nrm(c)===nrm(n))));
       if(hi>=0)return {H:rows[hi].map(c=>String(c).trim()),rows:rows.slice(hi+1)};
     }
     throw new Error('Ninguna hoja tiene las columnas: '+need.join(', '));
@@ -1405,7 +1406,7 @@ async function readTable(file,need){
 }
 function cols(H,spec){
   const o={},miss=[];
-  for(const [k,names] of Object.entries(spec)){const L=names.map(n=>n.toLowerCase());const i=H.findIndex(h=>L.includes(String(h).toLowerCase()));o[k]=i;if(i<0&&names[0]&&!names.optional)miss.push(names[0])}
+  for(const [k,names] of Object.entries(spec)){const L=names.map(nrm);const i=H.findIndex(h=>L.includes(nrm(h)));o[k]=i;if(i<0&&names[0]&&!names.optional)miss.push(names[0])}
   if(miss.length)throw new Error('Faltan columnas: '+miss.join(', '));
   return o;
 }

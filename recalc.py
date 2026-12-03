@@ -10,10 +10,17 @@ def read_csv(path):
         rows = list(csv.reader(f))
     return [h.strip() for h in rows[0]], rows[1:]
 
+def _norm(s):
+    return re.sub(r'[\s_]+', '', s).lower()
+
+# alias por si la planilla cambia los encabezados (ej. export nuevo de CORDENADAS en snake_case)
+ALIAS = {'capacidadcubica': ['capcubica'], 'pesomax': ['cappeso']}
+
 def col(H, *names):
-    low = [n.lower() for n in names]
+    low = [_norm(n) for n in names]
+    low += [a for n in low for a in ALIAS.get(n, [])]
     for i, h in enumerate(H):
-        if h.lower() in low:
+        if _norm(h) in low:
             return i
     return -1
 
