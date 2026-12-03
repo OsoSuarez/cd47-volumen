@@ -1634,17 +1634,25 @@ function planRXM(C){
   const out=[],lista=[],dayTot=new Float64Array(nD),pendAll=[];
   for(let j=0;j<nD;j++){
     const day={},L=[];pendAll[j]=[];
-    for(const p of ['secos','frio']){
-      const P=items.filter(it=>it.pool===p),done=new Set();let used=0,over=0,nObl=0,nAd=0;
-      const obl=P.filter(it=>it.d[j]>0&&it.S<it.d[j]&&it.A>0).sort((a,b)=>a.S/a.d[j]-b.S/b.d[j]);
-      for(const it of obl){
-        if(used>=capHAt(j,p)){over++;pendAll[j].push({it,sIni:it.S,dd:it.d[j]});continue}
-        const q=fill(it);if(q<=0)continue;
-        L.push({it,q,tipo:'Obligatorio',sIni:it.S,dd:it.d[j]});it.S+=q;it.A-=q;used++;nObl++;done.add(it.s)}
-      if(used<capHAt(j,p)){
+    const PL=['secos','frio'],st={};
+    for(const p of PL)st[p]={P:items.filter(it=>it.pool===p),done:new Set(),used:0,nObl:0,nAd:0,ov:[]};
+    const totH=capHAt(j,'secos')+capHAt(j,'frio'),usedT=()=>st.secos.used+st.frio.used;
+    const addObl=(p,it)=>{const q=fill(it);if(q<=0)return;const x=st[p];L.push({it,q,tipo:'Obligatorio',sIni:it.S,dd:it.d[j]});it.S+=q;it.A-=q;x.used++;x.nObl++;x.done.add(it.s)};
+    // 1) obligatorios de cada pool hasta su tope con tolerancia
+    for(const p of PL){const x=st[p];
+      const obl=x.P.filter(it=>it.d[j]>0&&it.S<it.d[j]&&it.A>0).sort((a,b)=>a.S/a.d[j]-b.S/b.d[j]);
+      for(const it of obl){if(x.used>=capHAt(j,p)){x.ov.push(it);continue}addObl(p,it)}}
+    // 2) los que no entraron en su pool usan lo que sobra del tope total (los obligatorios van antes que cualquier adelanto)
+    const ovAll=[...st.secos.ov,...st.frio.ov].sort((a,b)=>a.S/a.d[j]-b.S/b.d[j]);
+    for(const p of PL)st[p].ov=[];
+    for(const it of ovAll){if(usedT()>=totH){st[it.pool].ov.push(it);continue}addObl(it.pool,it)}
+    for(const p of PL)for(const it of st[p].ov)pendAll[j].push({it,sIni:it.S,dd:it.d[j]});
+    // 3) adelantos con la capacidad que queda (por pool y en total)
+    for(const p of PL){const x=st[p],P=x.P;
+      if(x.used<capHAt(j,p)&&usedT()<totH){
         const cand=[];
         for(const it of P){
-          if(done.has(it.s)||it.A<=0||it.S>=it.max)continue;
+          if(x.done.has(it.s)||it.A<=0||it.S>=it.max)continue;
           let Dh=0;for(let k=j;k<Math.min(nD,j+H);k++)Dh+=it.d[k];
           if(Dh<=0)continue;
           const sin=need(it.S,Dh,it.max);if(sin<=0)continue;
@@ -1655,10 +1663,11 @@ function planRXM(C){
         }
         cand.sort((a,b)=>b.ahorro-a.ahorro||a.cover-b.cover);
         for(const c of cand){
-          if(used>=capHAt(j,p))break;const it=c.it,q=fill(it);if(q<=0)continue;
-          L.push({it,q,tipo:'Adelanto',sIni:it.S,dd:it.d[j]});it.S+=q;it.A-=q;used++;nAd++}
+          if(x.used>=capHAt(j,p)||usedT()>=totH)break;const it=c.it,q=fill(it);if(q<=0)continue;
+          L.push({it,q,tipo:'Adelanto',sIni:it.S,dd:it.d[j]});it.S+=q;it.A-=q;x.used++;x.nAd++}
       }
-      day[p]={req:used+over,ej:used,pend:over,cap:capAt(j,p),obl:nObl,adel:nAd,over};
+      const over=x.ov.length;
+      day[p]={req:x.used+over,ej:x.used,pend:over,cap:capAt(j,p),obl:x.nObl,adel:x.nAd,over};
     }
     for(const it of items){dayTot[j]+=it.d[j];it.S=Math.max(0,it.S-it.d[j])}
     out.push(day);lista.push(L);
