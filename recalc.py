@@ -73,7 +73,9 @@ for r in rows:
     # 1000 es el valor por defecto de la planilla, no una medicion: se trata como sin dato
     c = pnum(get(r, icap)) if icap >= 0 else None
     # Solo ubicaciones de picking de verdad: Tipo = picking y fuera las de ALMACENAMIENTO MFC
-    es_pick = (itipo < 0 or get(r, itipo).strip().lower() == 'picking') and not tp.startswith('ALMACENAMIENTO')
+    # La columna Tipo de la planilla es =IF(<col>=1;"picking";...) y quedo apuntando a otra columna
+    # cuando cambio el export (dic-2026). Como aca ya filtramos Piso = 1, no dependemos de Tipo.
+    es_pick = not tp.startswith('ALMACENAMIENTO')
     if es_pick:
         CAPU[u] = c if (c is not None and c > 0 and c != 1000) else None
     if not is_yes(get(r, isel)):
