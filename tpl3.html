@@ -574,7 +574,7 @@ table.cmp td.hi{color:var(--yellow2)}
   <div class="note" style="margin-bottom:10px">Se eligen los SKUs que llevan Min/Max (el resto va en 0/0). <b>Obligatorios:</b> stock de picking menor a la demanda del día y con mercadería en almacenamiento. <b>Adelantos:</b> con la capacidad que sobra (incluida la tolerancia), los SKUs de los próximos días que más reabastos evitan. Obligatorios y adelantos llenan hasta capacidad + tolerancia.</div>
   <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
     <label>Tolerancia sobre capacidad <input id="rxmTol" type="number" min="0" max="50" step="1" value="10" style="width:60px"> %</label>
-    <label title="El Max cubre este nro. de días de demanda, siempre dentro de lo que entra en la ubicación (techo físico). Frío usa sus días fijos.">Cobertura del Max <input id="rxmCob" type="number" min="0" max="14" step="0.5" value="3" style="width:60px"> días</label>
+    <span class="note" style="margin:0" title="Días del Max según la ocupación de la zona y la rotación ABC dentro del grupo; frío 3 d (refrig.) y 1,5 d (cong.); siempre dentro de lo que entra en la ubicación.">Max por zona y rotación (A/B/C) · <b>Min = 70% del Max</b></span><input id="rxmCob" type="hidden" value="3">
     <span id="rxmDias" style="display:flex;gap:6px;flex-wrap:wrap"></span>
     <label title="Reporte Resurtido Picking WMS (Excel). Reemplaza la demanda y el stock de HOY por los reales del WMS; mañana en adelante sigue el plan.">Demanda real de hoy (Resurtido WMS) <input id="rxmWms" type="file" accept=".xlsx,.xls"></label><span id="rxmWmsSt" class="note"></span>
   </div>
@@ -583,6 +583,8 @@ table.cmp td.hi{color:var(--yellow2)}
     <select id="rxmF"><option value="all">Todos los SKUs de la lista</option><option value="up">Solo con Min/Max sugerido (↑)</option><option value="sin">Solo sin Min/Max</option></select> <button id="rxmDl" class="y">Descargar carga de hoy (CSV)</button><button id="rxmCopy">Copiar carga de hoy</button><button id="rxmDoi">Descargar estrategia + DOI (CSV)</button><button id="rxmPend" title="Obligatorios que no entran ni con la tolerancia, ordenados por cobertura (los de menos stock primero)">Descargar obligatorios sin cubrir (CSV)</button>
   </div>
   <div id="rxmSem" class="tbl" style="margin-bottom:12px"></div>
+  <div class="ptitle" style="margin:6px 0">Nivel de ocupación por zona y regla del Max</div>
+  <div id="rxmOcup" class="tbl" style="margin-bottom:12px;max-height:420px;overflow:auto"></div>
   <div id="rxmNote" class="note" style="margin-bottom:8px"></div>
   <div class="tbl" style="max-height:520px;overflow:auto"><table id="rxmTab"></table></div>
 </div></div>
@@ -1617,16 +1619,24 @@ function planRXM(C){
     else if(d[0]>mxS)mxS=cb(d[0]);
     if(!sinMM&&info.max<=mnV)mxS=Math.max(mxS,cb(d[0]+(nD>1?d[1]:0)),mnV+unit);
     mxS=Math.max(mxS,2*unit,cb(2*empV)+unit);// Min de 2 bultos (UxB de la V L) y Max por encima
-    // Max por cobertura: varios dias de demanda, sin pasar lo que entra en la ubicacion (techo fisico, 85%)
     let cobUp=false;
-    {const gk=String(info.grp||'').toUpperCase();let dias=rxmCobDias();if(pool==='frio'){const f=DOI_FRIO[gk];dias=f!=null?Math.min(dias,f):Math.min(dias,2)}
-     if(dias>0){let tg=0,rem=dias;const mean=nD?d.reduce((a,v)=>a+v,0)/nD:0;for(let k=0;rem>1e-9;k++){const x=k<nD?d[k]:mean;tg+=x*Math.min(1,rem);rem-=1;if(k>40)break}
-       const techo=rxmTecho(s,info.vol);const tU=techo!=null?Math.floor(techo/unit)*unit:null;
-       let mxT=cb(tg);if(tU!=null)mxT=Math.min(mxT,tU);
-       if(tU!=null&&mxT>mxS){mxS=mxT;cobUp=true}}}
     mxS=cb(mxS);
-    items.push({s,name:sk.name||info.name||'',grp:info.grp||'',pool,temp,d,cobUp,min:mnV,max:mxS,maxV:sinMM?0:info.max,sinMM,batch,emp:empV,unit,S:(wR&&D[0]===hoyD)?wR.pick:+(STK[String(s)]||0),A:(wR&&D[0]===hoyD)?wR.alm:+(ALM[String(s)]||0)});
+    items.push({s,name:sk.name||info.name||'',grp:info.grp||'',pool,temp,d,cobUp,vol:info.vol,min:mnV,max:mxS,maxV:sinMM?0:info.max,sinMM,batch,emp:empV,unit,S:(wR&&D[0]===hoyD)?wR.pick:+(STK[String(s)]||0),A:(wR&&D[0]===hoyD)?wR.alm:+(ALM[String(s)]||0)});
   }
+  // Estrategia: Max por ocupacion de zona y rotacion ABC dentro del grupo; Min = 70% del Max
+  {const byG=new Map();for(const it of items){const k=String(it.grp||'SIN GRUPO').toUpperCase();let L=byG.get(k);if(!L){L=[];byG.set(k,L)}it.dem7=0;for(let k2=0;k2<Math.min(7,nD);k2++)it.dem7+=it.d[k2];L.push(it)}
+   for(const [gk,L] of byG){const tot=L.reduce((a,it)=>a+it.dem7,0);let acc=0;L.sort((a,b)=>b.dem7-a.dem7);for(const it of L){if(it.dem7<=0||tot<=0){it.rot='C';continue}const prev=acc;acc+=it.dem7;it.rot=prev<0.8*tot?'A':prev<0.95*tot?'B':'C'}}
+   for(const it of items){const gk=String(it.grp||'SIN GRUPO').toUpperCase(),o=OCUP[gk];let dias,regla;
+     if(it.temp==='Refrigerado'){dias=3;regla='Refrigerado 3 d'}else if(it.temp==='Congelado'){dias=1.5;regla='Congelado 1,5 d'}
+     else if(o!=null&&o>=0.9){dias=4;regla='Zona ≥90%: 4 d'}
+     else{const T=o==null?{A:5,B:7,C:10}:o>=0.75?{A:5,B:7,C:10}:o>=0.5?{A:7,B:14,C:21}:{A:10,B:21,C:30};dias=T[it.rot];regla=(o==null?'Sin dato de ocupación':o>=0.75?'Zona 75–90%':o>=0.5?'Zona 50–75%':'Zona <50%')+' · '+it.rot+' '+dias+' d'}
+     const u=it.unit;let tg=0,rem=dias;const mean=nD?it.d.reduce((a,v)=>a+v,0)/nD:0;for(let k=0;rem>1e-9;k++){const x=k<nD?it.d[k]:mean;tg+=x*Math.min(1,rem);rem-=1;if(k>40)break}
+     let mx=Math.ceil(tg/u-1e-9)*u;const techo=rxmTecho(it.s,it.vol);let clip=false;
+     if(techo!=null){const tU=Math.max(2*u,Math.floor(techo/u)*u);if(mx>tU){mx=tU;clip=true}}
+     else if(it.maxV>0&&mx>2*it.maxV){mx=Math.max(Math.ceil(2*it.maxV/u)*u,2*u);clip=true}
+     mx=Math.max(mx,Math.ceil(it.d[0]/u-1e-9)*u,2*u,Math.ceil(2*(it.emp||1)/u)*u+u);
+     it.max=mx;it.regla=regla;it.dias=dias;it.clip=clip;it.cobUp=it.sinMM||mx>(it.maxV||0);
+     let m7=Math.floor(0.7*mx/u+1e-9)*u;if(m7>=mx)m7=mx-u;it.min70=Math.max(u,m7)}}
   const capT={secos:C.capS,frio:C.capF},capH={secos:Math.floor(C.capS*(1+tol)+1e-9),frio:Math.floor(C.capF*(1+tol)+1e-9)};
   const fr=shiftFrac(),capAt=(j,p)=>j===0?Math.floor(capT[p]*fr+1e-9):capT[p],capHAt=(j,p)=>j===0?Math.floor(capT[p]*fr*(1+tol)+1e-9):capH[p];
   const fill=it=>{let q=Math.min(it.max-it.S,it.A);if(q<=0)return 0;const b=it.batch;if(q>=b)q=Math.floor(q/b+1e-9)*b;return Math.max(0,q)};
@@ -1652,7 +1662,7 @@ function planRXM(C){
       if(x.used<capHAt(j,p)&&usedT()<totH){
         const cand=[];
         for(const it of P){
-          if(x.done.has(it.s)||it.A<=0||it.S>=it.max)continue;
+          if(x.done.has(it.s)||it.A<=0||it.S>=it.max||it.S>=it.min70)continue;
           let Dh=0;for(let k=j;k<Math.min(nD,j+H);k++)Dh+=it.d[k];
           if(Dh<=0)continue;
           const sin=need(it.S,Dh,it.max);if(sin<=0)continue;
@@ -1675,7 +1685,7 @@ function planRXM(C){
   return {D,out,lista,pendAll,dayTot,items,cap:capT,capH,tol,fr,capAt,capHAt};
 }
 // Min sugerido: por encima del stock para que dispare, multiplo del batch y menor al Max
-function rxmMin(r){const b=r.it.unit||r.it.batch||1,nm=r.it.max;let mn=Math.ceil((Math.max(r.it.sinMM?0:r.it.min,Math.floor(r.sIni)+1,2*(r.it.emp||1)))/b-1e-9)*b;if(mn>=nm)mn=Math.max(b,nm-b);return mn}
+function rxmMin(r){const b=r.it.unit||r.it.batch||1,nm=r.it.max;let mn=Math.max(r.it.min70||0,Math.ceil((Math.floor(r.sIni)+1)/b-1e-9)*b);if(mn>=nm)mn=Math.max(b,nm-b);return mn}
 // archivo de carga del dia 0: elegidos con su Min/Max (Min por encima del stock para que dispare), el resto en 0/0
 function rxmCarga(P){
   const sel=new Map();for(const r of P.lista[0])sel.set(r.it.s,r);
@@ -1708,6 +1718,16 @@ function renderRxm(){
   P.D.forEach((d,j)=>{const x=P.out[j],t=x.secos.ej+x.frio.ej,cap=P.capAt(j,'secos')+P.capAt(j,'frio'),capHt=P.capHAt(j,'secos')+P.capHAt(j,'frio');
     h+=`<tr${j===rxmDia?' style="background:#2a2536"':''}><td class="l">${fmtD(d)}</td><td>${x.secos.obl} + ${x.secos.adel}</td><td>${x.frio.obl} + ${x.frio.adel}</td><td><b>${nf.format(t)}</b></td><td style="color:${col(t,cap,capHt)}">${nf.format(Math.round(t/(cap||1)*100))}%</td><td>${x.secos.over+x.frio.over||'—'}</td></tr>`});
   $('#rxmSem').innerHTML=h+'</tbody></table>';
+  {const G=new Map();for(const it of P.items){const k=String(it.grp||'SIN GRUPO').toUpperCase();let g=G.get(k);if(!g){g={k,n:0,mn:0,mx:0,clip:0,regla:new Map()};G.set(k,g)}}
+   for(const r of P.lista[rxmDia]){const k=String(r.it.grp||'SIN GRUPO').toUpperCase(),g=G.get(k);g.n++;g.mn+=rxmMin(r);g.mx+=r.it.max;if(r.it.clip)g.clip++;const rg=r.it.regla.replace(/ · [ABC] [\d,.]+ d$/,'');g.regla.set(rg,(g.regla.get(rg)||0)+1)}
+   const rows=[...G.values()].filter(g=>g.n>0).map(g=>({...g,o:OCUP[g.k]})).sort((a,b)=>(b.o==null?-1:b.o)-(a.o==null?-1:a.o));
+   let oh='<table><thead><tr><th class="l">Grupo</th><th>Ocupación actual</th><th class="l">Regla del Max</th><th>SKUs en la carga</th><th>Σ Min</th><th>Σ Max</th><th>Max recortado por espacio</th></tr></thead><tbody>';
+   for(const g of rows){const c=g.o==null?'#9aa4af':g.o>=0.9?'#ff9d97':g.o>=0.75?'#ffd34d':'#9fe0a8';
+     oh+=`<tr><td class="l">${esc(g.k)}</td><td style="color:${c}"><b>${g.o==null?'—':nf1.format(g.o*100)+'%'}</b></td><td class="l">${[...g.regla.keys()].join(' / ')}</td><td>${nf.format(g.n)}</td><td>${nf.format(Math.round(g.mn))}</td><td>${nf.format(Math.round(g.mx))}</td><td>${g.clip?nf.format(g.clip):'—'}</td></tr>`}
+   const tn=rows.reduce((a,g)=>a+g.n,0),tmn=rows.reduce((a,g)=>a+g.mn,0),tmx=rows.reduce((a,g)=>a+g.mx,0);
+   oh+=`<tr><td class="l"><b>Total</b></td><td></td><td class="l">Zona &lt;50%: A10/B21/C30 · 50–75%: A7/B14/C21 · 75–90%: A5/B7/C10 · ≥90%: 4 d · Refrig. 3 d · Cong. 1,5 d</td><td><b>${nf.format(tn)}</b></td><td><b>${nf.format(Math.round(tmn))}</b></td><td><b>${nf.format(Math.round(tmx))}</b></td><td></td></tr></tbody></table>`;
+   $('#rxmOcup').innerHTML=oh}
+
   const nUp=P.lista[rxmDia].filter(r=>r.it.max>r.it.maxV).length;
   $('#rxmNote').textContent=(nUp?`⚠ ${nUp} SKUs con Min/Max sugerido (↑ o “sin Min/Max”): subí o cargá el Max en la V L (demanda mayor al Max, Max ≤ Min o SKU sin Min/Max). La carga CSV ya los trae con el valor nuevo. `:'')+(rxmDia===0?'Carga de hoy: stock real de picking y almacenamiento + demanda del día (TR real si ya está cargado).':'Proyección: el stock de este día sale de la simulación de los días anteriores; solo se carga la lista de hoy.');
   const fl=($('#rxmF')||{}).value||'all';
