@@ -1589,7 +1589,7 @@ async function rxmLoadWms(file){
   renderRxm();
 }
 function rxmCobDias(){const e=document.getElementById('rxmCob');const v=e?parseFloat(e.value):NaN;return isNaN(v)||v<0?3:v}
-function rxmTecho(s,v){const u=UBIC[String(s)];if(!u||!(u[1]>0)||!(u[2]>0)||!(u[0]>0)||!(v>0))return null;return Math.floor(u[0]*(u[1]/u[2])*0.85/Math.min(Math.max(v,1),1e5))}
+function rxmTecho(s,v){const u=UBIC[String(s)];if(!u||!(u[1]>0)||!(u[2]>0)||!(u[0]>0)||!(v>0))return null;return Math.floor(u[0]*(u[1]/u[2])*0.95/Math.min(Math.max(v,1),1e5))}
 function rxmTolPct(){const e=document.getElementById('rxmTol');const v=e?parseFloat(e.value):NaN;return isNaN(v)||v<0?10:v}
 // turno de reabasto 22:00-06:00 (hora Buenos Aires): el dia 0 solo tiene la capacidad que queda del turno
 function shiftFrac(){
@@ -1633,7 +1633,7 @@ function planRXM(C){
      const u=it.unit;let tg=0,rem=dias;const mean=nD?it.d.reduce((a,v)=>a+v,0)/nD:0;for(let k=0;rem>1e-9;k++){const x=k<nD?it.d[k]:mean;tg+=x*Math.min(1,rem);rem-=1;if(k>40)break}
      let mx=Math.ceil(tg/u-1e-9)*u;const techo=rxmTecho(it.s,it.vol);let clip=false;
      if(techo!=null){const tU=Math.max(2*u,Math.floor(techo/u)*u);if(mx>tU){mx=tU;clip=true}}
-     else if(it.maxV>0&&mx>2*it.maxV){mx=Math.max(Math.ceil(2*it.maxV/u)*u,2*u);clip=true}
+     else if(it.maxV>0&&mx>3*it.maxV){mx=Math.max(Math.ceil(3*it.maxV/u)*u,2*u);clip=true}
      mx=Math.max(mx,Math.ceil(it.d[0]/u-1e-9)*u,2*u,Math.ceil(2*(it.emp||1)/u)*u+u);
      it.max=mx;it.regla=regla;it.dias=dias;it.clip=clip;it.cobUp=it.sinMM||mx>(it.maxV||0);
      let m7=Math.floor(0.7*mx/u+1e-9)*u;if(m7>=mx)m7=mx-u;it.min70=Math.max(u,m7)}}
