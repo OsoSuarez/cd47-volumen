@@ -583,7 +583,7 @@ table.cmp td.hi{color:var(--yellow2)}
     <select id="rxmF"><option value="all">Todos los SKUs de la lista</option><option value="up">Solo con Min/Max sugerido (↑)</option><option value="sin">Solo sin Min/Max</option></select> <button id="rxmDl" class="y">Descargar carga de hoy (CSV)</button><button id="rxmCopy">Copiar carga de hoy</button><button id="rxmDoi">Descargar estrategia + DOI (CSV)</button><button id="rxmPend" title="Obligatorios que no entran ni con la tolerancia, ordenados por cobertura (los de menos stock primero)">Descargar obligatorios sin cubrir (CSV)</button>
   </div>
   <div id="rxmSem" class="tbl" style="margin-bottom:12px"></div>
-  <div class="ptitle" style="margin:6px 0">Nivel de ocupación por zona y regla del Max</div>
+  <div class="ptitle" style="margin:6px 0">Nivel de ocupación por zona y regla del Max <span class="note" style="font-weight:400">(fuente: Sheet de operación, solapa SALUD DEPOSITO)</span></div>
   <div id="rxmOcup" class="tbl" style="margin-bottom:12px;max-height:420px;overflow:auto"></div>
   <div id="rxmNote" class="note" style="margin-bottom:8px"></div>
   <div class="tbl" style="max-height:520px;overflow:auto"><table id="rxmTab"></table></div>
@@ -1588,6 +1588,9 @@ async function rxmLoadWms(file){
   }catch(e){RXW=null;st.textContent=' ⚠ '+e.message}
   renderRxm();
 }
+// Ocupación de ubicaciones por grupo del Sheet de operación (solapa SALUD DEPOSITO (OSO)): ubicaciones ocupadas del 03/12 ÷ ubicaciones totales. Tiene prioridad sobre la del tablero.
+const OCUP_SHEET={"TF":0.1395,"LP":0.0755,"CLP":0.0893,"CONMFC":0.1461,"REF":0.2266,"REFMFC":0.5238,"BEB1":0.2266,"BEB2":0.627,"DES1":0.1031,"DES2":0.4207,"DES3":0.4912,"PM":0.9135,"SENSIBLES":0.5385,"SNA":0.5043,"MAS1":0.4091,"MAS2":0.2121,"CH1":0.1402,"CH2":0.9474,"CP1":0.122,"CP2":0.1486,"CIG":0.9783,"CONSIG":0.9,"JAULA":0.1667,"JAULAF":3.5,"JAULAQ":2.5238,"FMFCAB":0.1594,"FMFCAU":0.2214,"FMFCBU":0.587,"FMFCCU1":0.6454,"FMFCCU2":0.4932,"FMFCUP1":0.5515,"FMFCUP2":0.4806,"QMFC":0.5848};
+const occOf=k=>OCUP_SHEET[k]!=null?OCUP_SHEET[k]:OCUP[k];
 function rxmCobDias(){const e=document.getElementById('rxmCob');const v=e?parseFloat(e.value):NaN;return isNaN(v)||v<0?3:v}
 function rxmTecho(s,v){const u=UBIC[String(s)];if(!u||!(u[1]>0)||!(u[2]>0)||!(u[0]>0)||!(v>0))return null;return Math.floor(u[0]*(u[1]/u[2])*0.95/Math.min(Math.max(v,1),1e5))}
 function rxmTolPct(){const e=document.getElementById('rxmTol');const v=e?parseFloat(e.value):NaN;return isNaN(v)||v<0?10:v}
@@ -1626,7 +1629,7 @@ function planRXM(C){
   // Estrategia: Max por ocupacion de zona y rotacion ABC dentro del grupo; Min = 70% del Max
   {const byG=new Map();for(const it of items){const k=String(it.grp||'SIN GRUPO').toUpperCase();let L=byG.get(k);if(!L){L=[];byG.set(k,L)}it.dem7=0;for(let k2=0;k2<Math.min(7,nD);k2++)it.dem7+=it.d[k2];L.push(it)}
    for(const [gk,L] of byG){const tot=L.reduce((a,it)=>a+it.dem7,0);let acc=0;L.sort((a,b)=>b.dem7-a.dem7);for(const it of L){if(it.dem7<=0||tot<=0){it.rot='C';continue}const prev=acc;acc+=it.dem7;it.rot=prev<0.8*tot?'A':prev<0.95*tot?'B':'C'}}
-   for(const it of items){const gk=String(it.grp||'SIN GRUPO').toUpperCase(),o=OCUP[gk];let dias,regla;
+   for(const it of items){const gk=String(it.grp||'SIN GRUPO').toUpperCase(),o=occOf(gk);let dias,regla;
      if(it.temp==='Refrigerado'){dias=3;regla='Refrigerado 3 d'}else if(it.temp==='Congelado'){dias=1.5;regla='Congelado 1,5 d'}
      else if(o!=null&&o>=0.9){dias=4;regla='Zona ≥90%: 4 d'}
      else{const T={A:10,B:21,C:30};dias=T[it.rot];regla=(o==null?'Sin dato de ocupación':o>=0.75?'Zona 75–90%':'Zona <75%')+' · '+it.rot+' '+dias+' d'}
@@ -1720,7 +1723,7 @@ function renderRxm(){
   $('#rxmSem').innerHTML=h+'</tbody></table>';
   {const G=new Map();for(const it of P.items){const k=String(it.grp||'SIN GRUPO').toUpperCase();let g=G.get(k);if(!g){g={k,n:0,mn:0,mx:0,clip:0,regla:new Map()};G.set(k,g)}}
    for(const r of P.lista[rxmDia]){const k=String(r.it.grp||'SIN GRUPO').toUpperCase(),g=G.get(k);g.n++;g.mn+=rxmMin(r);g.mx+=r.it.max;if(r.it.clip)g.clip++;const rg=r.it.regla.replace(/ · [ABC] [\d,.]+ d$/,'');g.regla.set(rg,(g.regla.get(rg)||0)+1)}
-   const rows=[...G.values()].filter(g=>g.n>0).map(g=>({...g,o:OCUP[g.k]})).sort((a,b)=>(b.o==null?-1:b.o)-(a.o==null?-1:a.o));
+   const rows=[...G.values()].filter(g=>g.n>0).map(g=>({...g,o:occOf(g.k)})).sort((a,b)=>(b.o==null?-1:b.o)-(a.o==null?-1:a.o));
    let oh='<table><thead><tr><th class="l">Grupo</th><th>Ocupación actual</th><th class="l">Regla del Max</th><th>SKUs en la carga</th><th>Σ Min</th><th>Σ Max</th><th>Max recortado por espacio</th></tr></thead><tbody>';
    for(const g of rows){const c=g.o==null?'#9aa4af':g.o>=0.9?'#ff9d97':g.o>=0.75?'#ffd34d':'#9fe0a8';
      oh+=`<tr><td class="l">${esc(g.k)}</td><td style="color:${c}"><b>${g.o==null?'—':nf1.format(g.o*100)+'%'}</b></td><td class="l">${[...g.regla.keys()].join(' / ')}</td><td>${nf.format(g.n)}</td><td>${nf.format(Math.round(g.mn))}</td><td>${nf.format(Math.round(g.mx))}</td><td>${g.clip?nf.format(g.clip):'—'}</td></tr>`}
