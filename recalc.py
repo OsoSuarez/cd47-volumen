@@ -210,6 +210,10 @@ _ops = os.path.join(HERE, 'datos', 'OCUPACION.csv')
 _upd = 0
 if os.path.exists(_ops):
     for row in csv.reader(open(_ops, encoding='utf-8')):
+        if not any(c.strip() for c in row):
+            if _upd >= 10:
+                break  # fin del bloque PICKING: abajo viene ALMACENAMIENTO, con grupos de otro significado
+            continue
         if len(row) < 3 or not row[0].strip():
             continue
         g = row[0].strip().upper()
