@@ -21,3 +21,18 @@ for sheet in ['CORDENADAS', 'REFERENCIA', 'V L']:
     with open(f'datos/{sheet}.csv', 'w', encoding='utf-8', newline='') as f:
         csv.writer(f, quoting=csv.QUOTE_ALL).writerows(rows)
     print(f'{sheet}: {len(rows)} filas')
+
+# Ocupación por grupo del Sheet de operación (solapa SALUD DEPOSITO (OSO)): ubicaciones totales y ocupadas por grupo.
+# Si falla, no cortamos la corrida: recalc.py conserva los últimos valores conocidos.
+OPS_ID = '1b-vDNG8ZsUtSFvhzMXN-lo5qvvg2CPjmjLq9U1E1pRY'
+OPS_RANGE = "'SALUD DEPOSITO (OSO)'!D8:G60"
+qs = urllib.parse.urlencode({'key': KEY, 'valueRenderOption': 'UNFORMATTED_VALUE'})
+url = f"https://sheets.googleapis.com/v4/spreadsheets/{OPS_ID}/values/{urllib.parse.quote(OPS_RANGE)}?{qs}"
+try:
+    with urllib.request.urlopen(url, timeout=120) as r:
+        rows = json.load(r).get('values', [])
+    with open('datos/OCUPACION.csv', 'w', encoding='utf-8', newline='') as fh:
+        csv.writer(fh, quoting=csv.QUOTE_ALL).writerows(rows)
+    print(f'OCUPACION (SALUD DEPOSITO): {len(rows)} filas')
+except Exception as e:
+    print('AVISO: no pude leer SALUD DEPOSITO, uso la ocupación anterior:', str(e).replace(KEY, '***')[:200])

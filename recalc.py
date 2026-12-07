@@ -196,6 +196,30 @@ stk_out = {str(k): (int(v) if float(v).is_integer() else v) for k, v in STK.item
 tpl = patch(tpl, 'STK', stk_out)
 tpl = patch(tpl, 'OCC', OCC)
 tpl = patch(tpl, 'OCUP', OCUP)
+
+# Ocupación del Sheet de operación (datos/OCUPACION.csv). Pisa los valores previos solo en los grupos con dato válido.
+def _num(x):
+    try:
+        return float(str(x).replace(',', '.').replace('%', '').strip())
+    except Exception:
+        return None
+_m = re.search(r'^const OCUP_SHEET=(\{.*\});$', tpl, re.M)
+_prev = json.loads(_m.group(1)) if _m else {}
+_new = dict(_prev)
+_ops = os.path.join(HERE, 'datos', 'OCUPACION.csv')
+_upd = 0
+if os.path.exists(_ops):
+    for row in csv.reader(open(_ops, encoding='utf-8')):
+        if len(row) < 3 or not row[0].strip():
+            continue
+        g = row[0].strip().upper()
+        tot, occ = _num(row[1]), _num(row[2])
+        if tot and tot > 0 and occ is not None and occ >= 0 and occ / tot <= 5:
+            _new[g] = round(occ / tot, 4)
+            _upd += 1
+print('Ocupación del Sheet de operación: %d grupos actualizados, %d en total' % (_upd, len(_new)))
+if _m:
+    tpl = tpl.replace(_m.group(0), 'const OCUP_SHEET=' + as_json(_new) + ';', 1)
 alm_out = {str(k): (int(v) if float(v).is_integer() else v) for k, v in ALM.items() if v > 0}
 tpl = patch(tpl, 'ALM', alm_out)
 tpl = patch(tpl, 'SYNC', {str(k): v for k, v in SYNC.items()})
