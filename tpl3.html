@@ -1633,11 +1633,11 @@ function planRXM(C){
    for(const it of items){const gk=String(it.grp||'SIN GRUPO').toUpperCase(),o=occOf(gk);let dias,regla;
      if(it.temp==='Refrigerado'){dias=3;regla='Refrigerado 3 d'}else if(it.temp==='Congelado'){dias=1.5;regla='Congelado 1,5 d'}
      else if(o!=null&&o>=0.9){dias=4;regla='Zona ≥90%: 4 d'}
-     else{const T={A:30,B:60,C:90};dias=T[it.rot];regla=(o==null?'Sin dato de ocupación':'Zona <90%')+' · '+it.rot+' '+dias+' d'}
+     else{const T={A:21,B:45,C:60};dias=T[it.rot];regla=(o==null?'Sin dato de ocupación':'Zona <90%')+' · '+it.rot+' '+dias+' d'}
      const u=it.unit;let tg=0,rem=dias;const mean=nD?it.d.reduce((a,v)=>a+v,0)/nD:0;for(let k=0;rem>1e-9;k++){const x=k<nD?it.d[k]:mean;tg+=x*Math.min(1,rem);rem-=1;if(k>40)break}
      let mx=Math.ceil(tg/u-1e-9)*u;const techo=rxmTecho(it.s,it.vol);let clip=false;
      if(techo!=null){const tU=Math.max(2*u,Math.floor(techo/u)*u);if(mx>tU){mx=tU;clip=true;it.clipE=true}}
-     else if(it.maxV>0&&mx>12*it.maxV){mx=Math.max(Math.ceil(12*it.maxV/u)*u,2*u);clip=true;it.clipV=true}
+     else if(it.maxV>0&&mx>8*it.maxV){mx=Math.max(Math.ceil(8*it.maxV/u)*u,2*u);clip=true;it.clipV=true}
      if(GRUPO_FACTOR[gk])mx=Math.floor(mx*GRUPO_FACTOR[gk]/u)*u;// ajuste manual por grupo (ej. PM al 80%)
      mx=Math.max(mx,Math.ceil(it.d[0]/u-1e-9)*u,2*u,Math.ceil(2*(it.emp||1)/u)*u+u);
      it.max=mx;it.regla=regla;it.dias=dias;it.clip=clip;it.cobUp=it.sinMM||mx>(it.maxV||0);
@@ -1726,11 +1726,11 @@ function renderRxm(){
   {const G=new Map();for(const it of P.items){const k=String(it.grp||'SIN GRUPO').toUpperCase();let g=G.get(k);if(!g){g={k,n:0,mn:0,mx:0,clip:0,cE:0,cV:0,regla:new Map()};G.set(k,g)}}
    for(const r of P.lista[rxmDia]){const k=String(r.it.grp||'SIN GRUPO').toUpperCase(),g=G.get(k);g.n++;g.mn+=rxmMin(r);g.mx+=r.it.max;if(r.it.clip)g.clip++;if(r.it.clipE)g.cE++;if(r.it.clipV)g.cV++;const rg=r.it.regla.replace(/ · [ABC] [\d,.]+ d$/,'');g.regla.set(rg,(g.regla.get(rg)||0)+1)}
    const rows=[...G.values()].filter(g=>g.n>0).map(g=>({...g,o:occOf(g.k)})).sort((a,b)=>(b.o==null?-1:b.o)-(a.o==null?-1:a.o));
-   let oh='<table><thead><tr><th class="l">Grupo</th><th>Ocupación actual</th><th class="l">Regla del Max</th><th>SKUs en la carga</th><th>Σ Min</th><th>Σ Max</th><th>Max recortado: espacio físico</th><th>Max recortado: sin dato (12× V L)</th></tr></thead><tbody>';
+   let oh='<table><thead><tr><th class="l">Grupo</th><th>Ocupación actual</th><th class="l">Regla del Max</th><th>SKUs en la carga</th><th>Σ Min</th><th>Σ Max</th><th>Max recortado: espacio físico</th><th>Max recortado: sin dato (8× V L)</th></tr></thead><tbody>';
    for(const g of rows){const c=g.o==null?'#9aa4af':g.o>=0.9?'#ff9d97':g.o>=0.75?'#ffd34d':'#9fe0a8';
      oh+=`<tr><td class="l">${esc(g.k)}</td><td style="color:${c}"><b>${g.o==null?'—':nf1.format(g.o*100)+'%'}</b></td><td class="l">${[...g.regla.keys()].join(' / ')}</td><td>${nf.format(g.n)}</td><td>${nf.format(Math.round(g.mn))}</td><td>${nf.format(Math.round(g.mx))}</td><td>${g.cE?nf.format(g.cE):'—'}</td><td>${g.cV?nf.format(g.cV):'—'}</td></tr>`}
    const tn=rows.reduce((a,g)=>a+g.n,0),tmn=rows.reduce((a,g)=>a+g.mn,0),tmx=rows.reduce((a,g)=>a+g.mx,0);
-   oh+=`<tr><td class="l"><b>Total</b></td><td></td><td class="l">Ocup. &lt;90% o sin dato: A30/B60/C90 · ≥90%: 4 d · Refrig. 3 d · Cong. 1,5 d</td><td><b>${nf.format(tn)}</b></td><td><b>${nf.format(Math.round(tmn))}</b></td><td><b>${nf.format(Math.round(tmx))}</b></td><td><b>${nf.format(rows.reduce((a,g)=>a+g.cE,0))}</b></td><td><b>${nf.format(rows.reduce((a,g)=>a+g.cV,0))}</b></td></tr></tbody></table>`;
+   oh+=`<tr><td class="l"><b>Total</b></td><td></td><td class="l">Ocup. &lt;90% o sin dato: A21/B45/C60 · ≥90%: 4 d · Refrig. 3 d · Cong. 1,5 d</td><td><b>${nf.format(tn)}</b></td><td><b>${nf.format(Math.round(tmn))}</b></td><td><b>${nf.format(Math.round(tmx))}</b></td><td><b>${nf.format(rows.reduce((a,g)=>a+g.cE,0))}</b></td><td><b>${nf.format(rows.reduce((a,g)=>a+g.cV,0))}</b></td></tr></tbody></table>`;
    $('#rxmOcup').innerHTML=oh}
 
   const nUp=P.lista[rxmDia].filter(r=>r.it.max>r.it.maxV).length;
