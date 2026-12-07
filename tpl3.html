@@ -1592,7 +1592,7 @@ async function rxmLoadWms(file){
 const OCUP_SHEET={"TF":0.2326,"LP":0.0943,"CLP":0.0566,"CONMFC":0.1536,"REF":0.0796,"REFMFC":0.2604,"BEB1":0.3529,"BEB2":0.4618,"DES1":0.1105,"DES2":0.3891,"DES3":0.5132,"PM":0.7385,"SENSIBLES":0.3077,"SNA":0.0864,"MAS1":0.4091,"MAS2":0.1818,"CH1":0.0981,"CH2":0.8947,"CP1":0.122,"CP2":0.1554,"PAP":0.2305,"CIG":1.0638,"CONSIG":0.931,"JAULA":0.1667,"JAULAQ":2.2609,"FMFCAB":0.1457,"FMFCAU":0.2161,"FMFCBU":0.5911,"FMFCCU1":0.6188,"FMFCCU2":0.4768,"FMFCUP1":0.6447,"FMFCUP2":0.5,"QMFC":0.6695};
 const occOf=k=>OCUP_SHEET[k]!=null?OCUP_SHEET[k]:OCUP[k];
 function rxmCobDias(){const e=document.getElementById('rxmCob');const v=e?parseFloat(e.value):NaN;return isNaN(v)||v<0?3:v}
-function rxmTecho(s,v){const u=UBIC[String(s)];if(!u||!(u[1]>0)||!(u[2]>0)||!(u[0]>0)||!(v>0))return null;return Math.floor(u[0]*(u[1]/u[2])*1.0/Math.min(Math.max(v,1),1e5))}
+function rxmTecho(s,v){const u=UBIC[String(s)];if(!u||!(u[1]>0)||!(u[2]>0)||!(u[0]>=10000)||!(v>0))return null;/* capacidad cubica valida >=10.000 cm3: si CORDENADAS viene desalineada ignoramos el dato */return Math.floor(u[0]*(u[1]/u[2])*1.0/Math.min(Math.max(v,1),1e5))}
 function rxmTolPct(){const e=document.getElementById('rxmTol');const v=e?parseFloat(e.value):NaN;return isNaN(v)||v<0?10:v}
 // turno de reabasto 22:00-06:00 (hora Buenos Aires): el dia 0 solo tiene la capacidad que queda del turno
 function shiftFrac(){
@@ -1636,7 +1636,7 @@ function planRXM(C){
      const u=it.unit;let tg=0,rem=dias;const mean=nD?it.d.reduce((a,v)=>a+v,0)/nD:0;for(let k=0;rem>1e-9;k++){const x=k<nD?it.d[k]:mean;tg+=x*Math.min(1,rem);rem-=1;if(k>40)break}
      let mx=Math.ceil(tg/u-1e-9)*u;const techo=rxmTecho(it.s,it.vol);let clip=false;
      if(techo!=null){const tU=Math.max(2*u,Math.floor(techo/u)*u);if(mx>tU){mx=tU;clip=true;it.clipE=true}}
-     else if(it.maxV>0&&mx>(o!=null&&o<0.4?12:8)*it.maxV){mx=Math.max(Math.ceil((o!=null&&o<0.4?12:8)*it.maxV/u)*u,2*u);clip=true;it.clipV=true}
+     else if(it.maxV>0&&mx>(o!=null&&o<0.4?12:o!=null&&o<0.65?8:3)*it.maxV){mx=Math.max(Math.ceil((o!=null&&o<0.4?12:o!=null&&o<0.65?8:3)*it.maxV/u)*u,2*u);clip=true;it.clipV=true}
      mx=Math.max(mx,Math.ceil(it.d[0]/u-1e-9)*u,2*u,Math.ceil(2*(it.emp||1)/u)*u+u);
      it.max=mx;it.regla=regla;it.dias=dias;it.clip=clip;it.cobUp=it.sinMM||mx>(it.maxV||0);
      let m7=Math.floor(0.75*mx/u+1e-9)*u;if(m7>=mx)m7=mx-u;it.min70=Math.max(u,m7)}}
