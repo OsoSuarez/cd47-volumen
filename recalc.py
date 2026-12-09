@@ -293,6 +293,18 @@ base = open(os.path.join(HERE, 'base.json'), encoding='utf-8').read()
 if os.path.exists(os.path.join(DATOS, 'V L.csv')):
     vl = as_json(build_vl())
     print('V L: %d SKUs' % len(json.loads(vl)))
+try:
+    _vj = json.loads(vl)
+    for _z in ('G', 'F', 'A'):
+        _c, _u = defaultdict(int), defaultdict(float)
+        for _s, _zz in ZSKU.items():
+            if _zz == _z:
+                _g = (_vj.get(str(_s)) or ['SIN GRUPO'])[0]
+                _c[_g] += 1
+                _u[_g] += STK.get(_s, 0)
+        print('GRUPOS EN ZONA %s: %d SKUs ->' % (_z, sum(_c.values())), ' | '.join('%s %d sku %d u' % (g_, n_, _u[g_]) for g_, n_ in sorted(_c.items(), key=lambda x: -x[1])[:10]))
+except Exception as e_:
+    print('GRUPOS EN ZONA error', e_)
 else:
     vl = open(os.path.join(HERE, 'vl.json'), encoding='utf-8').read()
 from datetime import datetime
