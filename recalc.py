@@ -295,6 +295,8 @@ if os.path.exists(os.path.join(DATOS, 'V L.csv')):
     print('V L: %d SKUs' % len(json.loads(vl)))
 try:
     _vj = json.loads(vl)
+    from collections import Counter as _C
+    print('ZSKU zonas:', _C(ZSKU.values()).most_common(15))
     for _z in ('G', 'F', 'A'):
         _c, _u = defaultdict(int), defaultdict(float)
         for _s, _zz in ZSKU.items():
