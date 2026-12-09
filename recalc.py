@@ -81,6 +81,9 @@ for r in rows:
     if not is_yes(get(r, isel)):
         E[pool(tp)] += 1
 
+if len(picks) < 1000:
+    sys.exit('CORDENADAS sin ubicaciones de picking (leidas: %d). Revisar columnas Piso (debe ser 1), Zona piso y Tipo; no se publica para no pisar el tablero con datos vacios.' % len(picks))
+
 # 1b) Diagnostico de volumetria de ubicaciones (solo imprime, no cambia nada)
 try:
     from collections import Counter
