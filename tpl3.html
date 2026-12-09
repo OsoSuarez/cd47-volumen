@@ -1327,6 +1327,7 @@ let ALM={};
 let SYNC={};
 let CAPG={};   // grupo de ubicacion -> [ubicaciones de Piso 1, con capacidad cubica real]
 let ZOCC={};   // ocupacion de posiciones de picking por zona (prefijo de la ubicacion), lo arma recalc.py
+const PALLET_UMBRAL=0.9;
 let PALLET={};   // sync_id -> unidades por pallet (TIxHI bultos x master box), lo arma recalc.py
 let ZSKU={};   // sku -> zona de su ubicacion de picking
 let UBIC={};   // sku -> [capacidad cubica real de sus ubicaciones de Piso 1, n ubicaciones, n con dato real]
@@ -1851,9 +1852,9 @@ function planRXM(C){
       if(f>1.0001){mx=Math.ceil(mx*f/u-1e-9)*u;it.zonaF=f;regla+=' · '+why+' (×'+f.toFixed(2)+')'}}
      if(techo!=null){const tU2=Math.max(2*u,Math.floor(techo/u)*u);if(mx>tU2){mx=tU2;clip=true;it.clipE=true}}// el limite fisico manda tambien sobre la suba por ocupacion
      mx=Math.max(mx,Math.ceil(it.d[0]/u-1e-9)*u,2*u,Math.ceil(2*(it.emp||1)/u)*u+u);
-     it.pallet=0;{const pu=PALLET[String(it.s)];// Max a pallet entero cuando esta cerca (+-25% de un pallet)
-      if(pu>0&&it.temp!=='Refrigerado'&&it.temp!=='Congelado'){const r=mx/pu,k=Math.round(r);
-       if(k>=1&&Math.abs(r-k)<=0.25){const m2=Math.ceil(k*pu/u-1e-9)*u,tc=techo!=null?Math.floor(techo/u)*u:Infinity;
+     it.pallet=0;{const pu=PALLET[String(it.s)];// Max a pallet entero: si el Max llega al 90% de un pallet o lo supera, pasa a multiplo de pallet entero (el mas cercano; menos de 1 pallet -> 1)
+      if(pu>0&&it.temp!=='Refrigerado'&&it.temp!=='Congelado'){const r=mx/pu,k=r<1?1:Math.round(r);
+       if(r>=PALLET_UMBRAL){const m2=Math.ceil(k*pu/u-1e-9)*u,tc=techo!=null?Math.floor(techo/u)*u:Infinity;
         if(m2<=mx||m2<=tc){mx=m2;it.pallet=k;it.pu=pu;regla+=' · '+k+' pallet'+(k>1?'s':'')+' ('+pu+' u)'}}}}
      it.max=mx;it.regla=regla;it.dias=dias;it.clip=clip;it.cobUp=it.sinMM||mx>(it.maxV||0);
      let m7=Math.ceil(0.75*mx/u-1e-9)*u;if(m7>=mx)m7=mx-u;it.min70=Math.max(u,m7)}}
