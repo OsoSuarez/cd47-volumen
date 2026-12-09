@@ -1759,7 +1759,7 @@ const GRUPO_FACTOR={PM:0.8};
 const ZONA_OBJ=0.8,ZONA_SUBE=['G','F','A'],ZONA_FMAX=2;// zonas con mas movimientos: el Max sube hasta llevar la zona a 80% de ocupacion; si ya esta en 80% o mas se mantiene
 const occOf=k=>OCUP_SHEET[k]!=null?OCUP_SHEET[k]:OCUP[k];
 function rxmCobDias(){const e=document.getElementById('rxmCob');const v=e?parseFloat(e.value):NaN;return isNaN(v)||v<0?3:v}
-function rxmTecho(s,v){const u=UBIC[String(s)];if(!u||!(u[1]>0)||!(u[2]>0)||!(u[0]>=10000)||!(v>0))return null;/* capacidad cubica valida >=10.000 cm3: si CORDENADAS viene desalineada ignoramos el dato */return Math.floor(u[0]*(u[1]/u[2])*1.0/Math.min(Math.max(v,1),1e5))}
+function rxmTecho(s,v){const u=UBIC[String(s)];if(!u||!(u[1]>0)||!(u[2]>0)||!(u[0]>=10000)||!(v>0))return null;/* capacidad cubica valida >=10.000 cm3: si CORDENADAS viene desalineada ignoramos el dato */return Math.floor(u[0]*(u[1]/u[2])*1.5/Math.min(Math.max(v,1),1e5))}
 function rxmTolPct(){const e=document.getElementById('rxmTol');const v=e?parseFloat(e.value):NaN;return isNaN(v)||v<0?10:v}
 // turno de reabasto 22:00-06:00 (hora Buenos Aires): el dia 0 solo tiene la capacidad que queda del turno
 function shiftFrac(){
