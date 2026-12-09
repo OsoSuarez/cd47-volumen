@@ -1793,6 +1793,7 @@ async function rxmLoadWms(file){
 // Ocupación de ubicaciones por grupo del Sheet de operación (solapa SALUD DEPOSITO (OSO)): % de ocupación (columna G) del 06/12 21:5x. Tiene prioridad sobre la del tablero.
 const OCUP_SHEET={"TF":0.2326,"LP":0.0943,"CLP":0.0566,"CONMFC":0.1536,"REF":0.0796,"REFMFC":0.2604,"BEB1":0.3529,"BEB2":0.4618,"DES1":0.1105,"DES2":0.3891,"DES3":0.5132,"PM":0.7385,"SENSIBLES":0.3077,"SNA":0.0864,"MAS1":0.4091,"MAS2":0.1818,"CH1":0.0981,"CH2":0.8947,"CP1":0.122,"CP2":0.1554,"PAP":0.2305,"CIG":1.0638,"CONSIG":0.931,"JAULA":0.1667,"JAULAQ":2.2609,"FMFCAB":0.1457,"FMFCAU":0.2161,"FMFCBU":0.5911,"FMFCCU1":0.6188,"FMFCCU2":0.4768,"FMFCUP1":0.6447,"FMFCUP2":0.5,"QMFC":0.6695};
 const GRUPO_FACTOR={};// sin ajustes manuales: la ocupacion objetivo (80%) ya sube/mantiene cada grupo
+const GRUPO_OBJ={DES1:0.9,DES2:0.9,DES3:0.9,BEB1:0.9,BEB2:0.9},GRUPO_FMAX=6;// grupos a estresar: Max sube hasta llevar su ocupacion al 90% (tope x6; el limite fisico de la ubicacion corta lo que no entra)
 const ZONA_OBJ=0.8,ZONA_SUBE=['G','F','A'],ZONA_FMAX=2;// el Max sube hasta llevar el grupo (Sheet de operacion) y las zonas G/F/A a 80% de ocupacion, tope x2; si ya estan en 80% o mas se mantiene
 const occOf=k=>OCUP_SHEET[k]!=null?OCUP_SHEET[k]:OCUP[k];
 function rxmCobDias(){const e=document.getElementById('rxmCob');const v=e?parseFloat(e.value):NaN;return isNaN(v)||v<0?3:v}
@@ -1844,7 +1845,7 @@ function planRXM(C){
      if(GRUPO_FACTOR[gk])mx=Math.floor(mx*GRUPO_FACTOR[gk]/u)*u;// ajuste manual por grupo (ej. PM al 80%)
      {const zn=ZSKU[String(it.s)],zo=ZOCC[zn],go=occOf(gk);it.zona=zn||'';let f=1,why='';
       if(it.temp!=='Refrigerado'&&it.temp!=='Congelado'){
-       if(go>0&&go<ZONA_OBJ){f=Math.min(ZONA_OBJ/go,ZONA_FMAX);why='grupo '+gk+' '+Math.round(go*100)+'%→80%'}
+       {const ob=GRUPO_OBJ[gk]||ZONA_OBJ,fc=GRUPO_OBJ[gk]?GRUPO_FMAX:ZONA_FMAX;if(go>0&&go<ob){f=Math.min(ob/go,fc);why='grupo '+gk+' '+Math.round(go*100)+'%→'+Math.round(ob*100)+'%'}}
        if(ZONA_SUBE.includes(zn)&&zo>0&&zo<ZONA_OBJ){const fz=Math.min(ZONA_OBJ/zo,ZONA_FMAX);if(fz>f){f=fz;why='zona '+zn+' '+Math.round(zo*100)+'%→80%'}}}
       if(f>1.0001){mx=Math.ceil(mx*f/u-1e-9)*u;it.zonaF=f;regla+=' · '+why+' (×'+f.toFixed(2)+')'}}
      mx=Math.max(mx,Math.ceil(it.d[0]/u-1e-9)*u,2*u,Math.ceil(2*(it.emp||1)/u)*u+u);
