@@ -595,7 +595,7 @@ table.cmp td.hi{color:var(--yellow2)}
     <label class="drop" id="dropRH">
       <svg class="ico" viewBox="0 0 52 52"><rect x="6" y="14" width="40" height="32" rx="2" fill="#a87843" stroke="#7d5630" stroke-width="2"/><path d="M6 24h40M26 14v10" stroke="#7d5630" stroke-width="2"/><path d="M26 4v20m-7-7 7 7 7-7" stroke="#41b8a8" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
       <div><b>Soltá acá el Excel de reabastos históricos (Resurtido Día WMS)</b> o hacé clic para elegirlo
-        <small>Podés cargar varios archivos. Los datos quedan guardados en este navegador. Día = el del turno: lo ejecutado entre las 22:00 y las 23:59 cuenta para el día siguiente (se puede desactivar abajo).</small></div>
+        <small>Podés cargar varios archivos. Los movimientos nuevos se guardan en este navegador y con <b>Publicar para todos</b> pasan al repo (queda el historial y lo ve cualquiera con el link). Día = el del turno: lo ejecutado entre las 22:00 y las 23:59 cuenta para el día siguiente (se puede desactivar abajo).</small></div>
       <input type="file" id="fiRH" accept=".xlsx,.xls,.csv" multiple hidden>
     </label>
     <div class="files" id="rhFiles"></div>
@@ -605,8 +605,9 @@ table.cmp td.hi{color:var(--yellow2)}
       <label><input type="checkbox" id="rhTurno" checked> Regla de turno (22:00–23:59 = día siguiente)</label>
       <label><input type="checkbox" id="rhNeg"> Incluir negadas (cantidad 0)</label>
       <span class="spacer"></span>
-      <button class="btn" id="rhClear">Vaciar datos</button>
+      <button class="btn" id="rhPublicar" title="Sube estos movimientos al repo (rh.json) para que los vea cualquiera que abra el link y quede el historial. Necesita el servidor del bot prendido (servidor_bot.bat)">Publicar para todos</button><button class="btn" id="rhClear" title="Borra solo lo que todavía no publicaste, de este navegador">Vaciar lo no publicado</button>
     </div>
+    <div class="note" id="rhPubInfo" style="margin-top:8px"></div>
     <div class="note" id="rhNote" style="margin-top:6px"></div>
   </div>
   <div id="rhKpis" class="kpis" style="margin:10px 0"></div>
@@ -1413,7 +1414,8 @@ $('#mmCopy').onclick=()=>{if(!mmRows.length)return;const L=['SKU ID\tSKU Name\tG
 const RH_KEY='cd47_rh_v1';
 let RH={rows:[],files:[]};
 try{const _s=localStorage.getItem(RH_KEY);if(_s)RH=JSON.parse(_s)}catch(e){}
-function rhSave(){try{localStorage.setItem(RH_KEY,JSON.stringify(RH));$('#rhNote').textContent=''}catch(e){$('#rhNote').textContent='No pude guardar los datos en este navegador (son muchos); valen mientras no recargues la página.'}}
+let RHPUB=new Set(),RHFETCH=false;// ids ya publicados en el repo (rh.json)
+function rhSave(){try{localStorage.setItem(RH_KEY,JSON.stringify({rows:RH.rows.filter(r=>!RHPUB.has(r[0])),files:RH.files}));$('#rhNote').textContent=''}catch(e){$('#rhNote').textContent='No pude guardar los datos en este navegador (son muchos); valen mientras no recargues la página.'}}
 const rhEsc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
 const rhDow=iso=>['dom','lun','mar','mié','jue','vie','sáb'][new Date(iso+'T12:00:00Z').getUTCDay()];
 const rhDay=iso=>rhDow(iso)+' '+iso.slice(8,10)+'/'+iso.slice(5,7);
@@ -1450,6 +1452,27 @@ async function rhFiles(files){
   }
   rhSave();rhRender();
 }
+function rhLoadPub(){
+  if(RHFETCH)return;RHFETCH=true;
+  fetch('rh.json?v='+Date.now()).then(r=>r.ok?r.json():null).catch(()=>null).then(P=>{
+    if(!P||!Array.isArray(P.rows))return;
+    const have=new Set(RH.rows.map(r=>r[0]));
+    for(const r of P.rows){RHPUB.add(r[0]);if(!have.has(r[0])){RH.rows.push(r);have.add(r[0])}}
+    rhSave();rhRender();
+  });
+}
+async function rhPublicar(){
+  const pend=RH.rows.filter(r=>!RHPUB.has(r[0]));
+  if(!pend.length){toast('No hay movimientos nuevos para publicar');return}
+  const b=$('#rhPublicar'),t0=b.textContent;b.disabled=true;b.textContent='Publicando…';
+  try{
+    const r=await fetch('http://127.0.0.1:9748/publicar-rh',{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({rows:pend})});
+    const j=await r.json();
+    if(j.ok){for(const x of pend)RHPUB.add(x[0]);rhSave();rhRender();toast(j.cambio===false?'Ya estaba publicado igual':'Publicado ✔ '+nf.format(j.nuevos)+' movimientos nuevos. GitHub lo actualiza en ~1 minuto')}
+    else toast(j.error==='no existe'?'El servidor del bot es de una versión vieja: hacé git pull y reinicialo (servidor_bot.bat)':'No se pudo publicar: '+(j.error||'error'));
+  }catch(e){toast('Prendé el servidor del bot (servidor_bot.bat) y volvé a probar')}
+  b.disabled=false;b.textContent=t0;
+}
 function rhAgg(rows,o){
   const days=new Map(),zones=new Map();let neg=0;
   for(const r of rows){
@@ -1468,6 +1491,8 @@ function rhAgg(rows,o){
 function rhRender(){
   const o={tipo:$('#rhTipo').value,lr:$('#rhLR').checked,turno:$('#rhTurno').checked,neg:$('#rhNeg').checked};
   const box=$('#rhFiles');if(!box.children.length&&RH.files.length){box.innerHTML=RH.files.map(f=>'<div class="chip"><div></div><div><div class="n">'+rhEsc(f.name)+'</div><div class="m"><span class="tag">guardado</span>'+nf.format(f.add)+' movimientos</div></div><div></div></div>').join('')}
+  {const pub=RH.rows.filter(r=>RHPUB.has(r[0])),pend=RH.rows.length-pub.length;let a='9',z='0';for(const r of pub){if(r[5]<a)a=r[5];if(r[5]>z)z=r[5]}
+   $('#rhPubInfo').innerHTML=(pub.length?'<b>Publicado en el link:</b> '+nf.format(pub.length)+' movimientos ('+rhDay(a)+' → '+rhDay(z)+')':'Todavía no hay nada publicado en el link')+' · <b>Sin publicar:</b> '+nf.format(pend)+(pend?' <span style="color:#ffd34d">← tocá «Publicar para todos»</span>':'')}
   const K=$('#rhKpis'),TD=$('#rhDay'),TZ=$('#rhZone'),TT=$('#rhTop'),TH=$('#rhHeat');
   if(!RH.rows.length){K.innerHTML='';for(const t of [TD,TZ,TT,TH])t.innerHTML='<tbody><tr><td class="l" style="padding:14px;color:var(--ink2)">Todavía no cargaste ningún archivo.</td></tr></tbody>';return}
   const A=rhAgg(RH.rows,o),days=[...A.days.keys()].sort();
@@ -1504,10 +1529,11 @@ function rhRender(){
  dz.addEventListener('drop',e=>rhFiles([...e.dataTransfer.files]));
  fi.onchange=()=>{rhFiles([...fi.files]);fi.value=''};
  ['rhTipo','rhLR','rhTurno','rhNeg'].forEach(id=>$('#'+id).onchange=rhRender);
- $('#rhClear').onclick=()=>{if(!RH.rows.length||confirm('¿Borrar los reabastos históricos guardados en este navegador?')){RH={rows:[],files:[]};rhSave();$('#rhFiles').innerHTML='';rhRender()}};
+ $('#rhClear').onclick=()=>{const pend=RH.rows.filter(r=>!RHPUB.has(r[0]));if(!pend.length||confirm('¿Borrar los '+nf.format(pend.length)+' movimientos que todavía no publicaste? Lo ya publicado en el link no se toca.')){RH={rows:RH.rows.filter(r=>RHPUB.has(r[0])),files:[]};rhSave();$('#rhFiles').innerHTML='';rhRender()}};
+ $('#rhPublicar').onclick=rhPublicar;
  const cp=(k,btn)=>{const d=(window.__rhCopy||{})[k];if(!d)return;navigator.clipboard.writeText(d.map(r=>r.join('\t')).join('\n')).then(()=>{const t=btn.textContent;btn.textContent='Copiado';setTimeout(()=>btn.textContent=t,1200)})};
  $('#rhCopyDay').onclick=e=>cp('day',e.target);$('#rhCopyZone').onclick=e=>cp('zone',e.target);}
-document.querySelectorAll('.tabbtn').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tabbtn').forEach(x=>x.classList.toggle('on',x===b));['t1','t2','t3','t4','t5','t7','t8','t9'].forEach(id=>$('#'+id).style.display=id===b.dataset.t?'':'none');if(b.dataset.t==='t2')renderMM();if(b.dataset.t==='t3')renderRev();if(b.dataset.t==='t4')renderSim();if(b.dataset.t==='t5')renderInv();if(b.dataset.t==='t7')trvRender();if(b.dataset.t==='t8')renderRxm();if(b.dataset.t==='t9')rhRender()});
+document.querySelectorAll('.tabbtn').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tabbtn').forEach(x=>x.classList.toggle('on',x===b));['t1','t2','t3','t4','t5','t7','t8','t9'].forEach(id=>$('#'+id).style.display=id===b.dataset.t?'':'none');if(b.dataset.t==='t2')renderMM();if(b.dataset.t==='t3')renderRev();if(b.dataset.t==='t4')renderSim();if(b.dataset.t==='t5')renderInv();if(b.dataset.t==='t7')trvRender();if(b.dataset.t==='t8')renderRxm();if(b.dataset.t==='t9'){rhRender();rhLoadPub()}});
 // V L precargada (CSV Inventarios Rappi-ID · V L)
 try{
   const V=JSON.parse($('#vlbase').textContent);const map=new Map();

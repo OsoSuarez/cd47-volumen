@@ -14,6 +14,7 @@ on:
       - 'base.json'
       - 'vl.json'
       - 'trv.json'
+      - 'rh.json'
       - '.github/workflows/actualizar.yml'
 
 permissions:
@@ -46,6 +47,7 @@ jobs:
           mkdir -p site
           cp volumen_futuro.html site/index.html
           cp trv.json site/trv.json
+          if [ -f rh.json ]; then cp rh.json site/rh.json; fi
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site

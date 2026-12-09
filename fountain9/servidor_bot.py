@@ -1,6 +1,6 @@
 """
 Servidor local para el boton "Ejecutar bot" del tablero.
-Escucha solo en 127.0.0.1:9748 y solo sabe hacer una cosa: lanzar run_planes.py.
+Escucha solo en 127.0.0.1:9748: lanza run_planes.py y publica al repo el TR real (/publicar-tr) y los reabastos historicos (/publicar-rh).
 
 Uso: python fountain9/servidor_bot.py   (o doble clic en servidor_bot.bat)
 """
@@ -69,6 +69,50 @@ def publicar_tr(payload):
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+def publicar_rh(payload):
+    """Suma movimientos de reabastos historicos (RXX/RXM) a rh.json y lo sube al repo. No duplica: la clave es el id del WMS."""
+    rows = payload.get("rows")
+    if not isinstance(rows, list) or not rows:
+        raise ValueError("sin movimientos")
+    nuevos_in = [r for r in rows if isinstance(r, list) and len(r) == 8 and r[1] in ("RXX", "RXM") and len(str(r[5])) == 10]
+    if not nuevos_in:
+        raise ValueError("movimientos invalidos")
+    tmp = pathlib.Path(tempfile.mkdtemp(prefix="rh_pub_"))
+    try:
+        g = lambda *a, **k: subprocess.run(["git", "-C", str(tmp), *a], check=True, capture_output=True, text=True, **k)
+        subprocess.run(["git", "clone", "--depth", "1", REPO_URL, str(tmp)], check=True, capture_output=True, text=True)
+        g("config", "user.email", "jorge.suarez@rappi.com")
+        g("config", "user.name", "Jorge Suarez")
+        f = tmp / "rh.json"
+        base = json.loads(f.read_text(encoding="utf-8")) if f.exists() else {"rows": []}
+        ids = {str(r[0]) for r in base.get("rows", [])}
+        agregados = 0
+        for r in nuevos_in:
+            if str(r[0]) in ids:
+                continue
+            ids.add(str(r[0]))
+            base["rows"].append(r)
+            agregados += 1
+        if agregados == 0:
+            return {"ok": True, "cambio": False, "nuevos": 0, "total": len(base["rows"])}
+        lim = time.strftime("%Y-%m-%d", time.gmtime(time.time() - 120 * 86400))
+        base["rows"] = sorted((r for r in base["rows"] if str(r[5]) >= lim), key=lambda r: (str(r[5]), str(r[0])))
+        base["at"] = int(time.time() * 1000)
+        f.write_text(json.dumps(base, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+        g("add", "rh.json")
+        if not g("diff", "--cached", "--stat").stdout.strip():
+            return {"ok": True, "cambio": False, "nuevos": 0, "total": len(base["rows"])}
+        g("commit", "-m", f"Reabastos historicos: +{agregados} movimientos (rh.json)")
+        try:
+            g("push")
+        except subprocess.CalledProcessError:
+            g("pull", "--rebase")
+            g("push")
+        return {"ok": True, "cambio": True, "nuevos": agregados, "total": len(base["rows"])}
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 class H(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
@@ -100,14 +144,14 @@ class H(http.server.BaseHTTPRequestHandler):
         u = urllib.parse.urlparse(self.path)
         if self.headers.get("Origin", "") not in ORIGENES:
             return self._json({"error": "origen no permitido"}, 403)
-        if u.path != "/publicar-tr":
+        if u.path not in ("/publicar-tr", "/publicar-rh"):
             return self._json({"error": "no existe"}, 404)
         try:
             n = int(self.headers.get("Content-Length", "0"))
             if n <= 0 or n > 60_000_000:
                 return self._json({"error": "tamano invalido"}, 400)
             payload = json.loads(self.rfile.read(n).decode("utf-8"))
-            return self._json(publicar_tr(payload))
+            return self._json(publicar_rh(payload) if u.path == "/publicar-rh" else publicar_tr(payload))
         except subprocess.CalledProcessError as e:
             return self._json({"ok": False, "error": (e.stderr or str(e))[-400:]}, 500)
         except Exception as e:
