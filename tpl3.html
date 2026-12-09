@@ -620,6 +620,12 @@ table.cmp td.hi{color:var(--yellow2)}
     <div class="tbl" style="max-height:480px;overflow:auto"><table class="daily" id="rhZone"></table></div>
   </div>
   <div class="panel">
+    <div class="toolbar" style="margin-bottom:6px"><div class="ptitle" style="margin:0">Simulador · si subo el stock (Max), ¿cuántas tareas me ahorro?</div><span class="spacer"></span><button class="btn" id="rhCopySim">Copiar tabla</button></div>
+    <div style="color:var(--ink2);font-size:12px;margin-bottom:10px">Estimación sobre el historial cargado. Cada zona sube su Max hasta llevar su ocupación al objetivo (tope de subida). Supuesto: la cantidad que se repone por tarea crece en proporción al Max, así que las tareas bajan en la misma proporción. El límite físico de cada ubicación (CORDENADAS) corta la subida de cada SKU; zonas ya en el objetivo o sin dato de ocupación no cambian.</div>
+    <div class="toolbar" style="margin-bottom:10px;gap:14px;flex-wrap:wrap"><label>Ocupación objetivo <input id="rhSimObj" type="number" min="30" max="100" step="5" value="90" style="width:64px"> %</label><label>Tope de subida ×<input id="rhSimMax" type="number" min="1" max="5" step="0.25" value="2" style="width:64px"></label></div>
+    <div class="tbl" style="max-height:480px;overflow:auto"><table class="daily" id="rhSim"></table></div>
+  </div>
+  <div class="panel">
     <div class="ptitle">Zonas con más movimientos · por día</div>
     <div class="tbl"><table class="daily" id="rhTop"></table></div>
   </div>
@@ -1490,6 +1496,34 @@ function rhAgg(rows,o){
   }
   return {days,zones,neg};
 }
+function rhSim(o){
+  const obj=Math.max(0.3,Math.min(1,(parseFloat($('#rhSimObj').value)||90)/100)),fmax=Math.max(1,parseFloat($('#rhSimMax').value)||2);
+  const by=new Map(),dias=new Set();
+  for(const r of RH.rows){
+    const tipo=r[1];if(o.tipo!=='T'&&tipo!==o.tipo)continue;if(r[7]&&!o.neg)continue;
+    let day=r[5];if(o.turno&&r[6]>=22){const p=day.split('-');day=new Date(Date.UTC(+p[0],+p[1]-1,+p[2]+1)).toISOString().slice(0,10)}
+    dias.add(day);let z=r[2];if(o.lr){const m=z.match(/^(.+)[LR]$/);if(m)z=m[1]}
+    let Z=by.get(z);if(!Z){Z=new Map();by.set(z,Z)}let x=Z.get(r[3]);if(!x){x={n:0,u:0};Z.set(r[3],x)}x.n++;x.u+=r[4]}
+  const nd=Math.max(1,dias.size),out=[];
+  for(const [z,Z] of by){
+    let n=0,sim=0;const occ=ZOCC[z];const fz=(occ>0&&occ<obj)?Math.min(obj/occ,fmax):1;
+    for(const [ean,x] of Z){n+=x.n;let f=fz;
+      {const tp=(skus.get(+ean)||{}).temp;if(tp==='Refrigerado'||tp==='Congelado')f=1}// frio: dias fijos (3 / 1,5), no se estresa
+      if(f>1){const info=mm&&mm.map.get(+ean);const mx=info&&info.max>0?info.max:0,tc=info?rxmTecho(+ean,info.vol):null;
+        if(tc!=null&&mx>0)f=Math.max(1,Math.min(f,tc/mx))}
+      sim+=x.n/f}
+    out.push({z,n,occ,fz,sim,sv:n-sim})}
+  out.sort((a,b)=>b.n-a.n);return {out,nd,obj,fmax};
+}
+function rhSimRender(o){
+  const T=$('#rhSim');if(!T)return;const S=rhSim(o),tn=S.out.reduce((a,x)=>a+x.n,0),ts=S.out.reduce((a,x)=>a+x.sim,0);
+  let h='<thead><tr><th class="l">Zona</th><th>Mov. actuales</th><th>Ocupación hoy</th><th>Subida Max</th><th>Mov. simulados</th><th>Ahorro (tareas)</th><th>Ahorro %</th><th>Ahorro por día</th></tr></thead><tbody>';
+  for(const x of S.out.slice(0,25)){const sv=Math.round(x.sv);
+    h+='<tr><td class="l"><b>'+rhEsc(x.z)+'</b></td><td>'+nf.format(x.n)+'</td><td>'+(x.occ>0?nf1.format(x.occ*100)+'%':'<span style="color:var(--ink2)">sin dato</span>')+'</td><td>'+(x.fz>1?'×'+x.fz.toFixed(2):'—')+'</td><td>'+nf.format(Math.round(x.sim))+'</td><td><b>'+(sv>0?'−'+nf.format(sv):'0')+'</b></td><td>'+(x.n?nf1.format(x.sv*100/x.n)+'%':'—')+'</td><td>'+nf1.format(x.sv/S.nd)+'</td></tr>'}
+  h+='<tr class="tot"><td class="l"><b>Total</b></td><td><b>'+nf.format(tn)+'</b></td><td></td><td></td><td><b>'+nf.format(Math.round(ts))+'</b></td><td><b>−'+nf.format(Math.round(tn-ts))+'</b></td><td><b>'+(tn?nf1.format((tn-ts)*100/tn):'—')+'%</b></td><td><b>'+nf1.format((tn-ts)/S.nd)+'</b></td></tr>';
+  T.innerHTML=h+'</tbody>';
+  window.__rhCopySim=[['Zona','Mov actuales','Ocupación hoy','Subida Max','Mov simulados','Ahorro','Ahorro %','Ahorro por día']].concat(S.out.map(x=>[x.z,x.n,x.occ>0?Math.round(x.occ*1000)/10:'',x.fz>1?Math.round(x.fz*100)/100:1,Math.round(x.sim),Math.round(x.sv),x.n?Math.round(x.sv*1000/x.n)/10:0,Math.round(x.sv/S.nd*10)/10]));
+}
 function rhRender(){
   const o={tipo:$('#rhTipo').value,lr:$('#rhLR').checked,turno:$('#rhTurno').checked,neg:$('#rhNeg').checked};
   const box=$('#rhFiles');if(!box.children.length&&RH.files.length){box.innerHTML=RH.files.map(f=>'<div class="chip"><div></div><div><div class="n">'+rhEsc(f.name)+'</div><div class="m"><span class="tag">guardado</span>'+nf.format(f.add)+' movimientos</div></div><div></div></div>').join('')}
@@ -1523,6 +1557,7 @@ function rhRender(){
   h='<thead><tr><th class="l">Zona</th>'+dl.map(d=>'<th>'+rhDay(d.k)+'</th>').join('')+'<th>Total</th></tr></thead><tbody>';
   for(const z of zs){h+='<tr><td class="l"><b>'+rhEsc(z.z)+'</b></td>';for(const d of dl){const v=z.days.get(d.k)||0;h+='<td style="'+(v?'background:rgba(255,211,77,'+(0.12+0.78*v/mx).toFixed(2)+');color:'+(v/mx>0.55?'#111':'inherit'):'color:var(--muted)')+'">'+(v?nf.format(v):'·')+'</td>'}h+='<td><b>'+nf.format(z.t)+'</b></td></tr>'}
   TH.innerHTML=h+'</tbody>';
+  rhSimRender(o);
   window.__rhCopy={day:[['Día','RXX','RXM','Total','Unid RXX','Unid RXM','SKUs','Zonas top']].concat(dl.map(d=>[rhDay(d.k),d.xx,d.xm,d.t,Math.round(d.uxx),Math.round(d.uxm),d.sk,d.tz.slice(0,3).map(x=>x[0]+' ('+x[1]+')').join(' · ')])),zone:[['#','Zona','RXX','RXM','Total','% total','Unidades','Días con mov.']].concat(zl.map((z,i)=>[i+1,z.z,z.xx,z.xm,z.t,(z.t*100/Math.max(1,tot)).toFixed(1)+'%',Math.round(z.u),z.nd]))};
 }
 {const dz=$('#dropRH'),fi=$('#fiRH');
@@ -1531,6 +1566,8 @@ function rhRender(){
  dz.addEventListener('drop',e=>rhFiles([...e.dataTransfer.files]));
  fi.onchange=()=>{rhFiles([...fi.files]);fi.value=''};
  ['rhTipo','rhLR','rhTurno','rhNeg'].forEach(id=>$('#'+id).onchange=rhRender);
+ ['rhSimObj','rhSimMax'].forEach(id=>$('#'+id).onchange=rhRender);
+ {const b=$('#rhCopySim');if(b)b.onclick=()=>{const rows=window.__rhCopySim||[];navigator.clipboard.writeText(rows.map(r=>r.join('\t')).join('\n'))}}
  $('#rhClear').onclick=()=>{const pend=RH.rows.filter(r=>!RHPUB.has(r[0]));if(!pend.length||confirm('¿Borrar los '+nf.format(pend.length)+' movimientos que todavía no publicaste? Lo ya publicado en el link no se toca.')){RH={rows:RH.rows.filter(r=>RHPUB.has(r[0])),files:[]};rhSave();$('#rhFiles').innerHTML='';rhRender()}};
  $('#rhPublicar').onclick=rhPublicar;
  const cp=(k,btn)=>{const d=(window.__rhCopy||{})[k];if(!d)return;navigator.clipboard.writeText(d.map(r=>r.join('\t')).join('\n')).then(()=>{const t=btn.textContent;btn.textContent='Copiado';setTimeout(()=>btn.textContent=t,1200)})};
