@@ -239,7 +239,7 @@ table.cmp td.hi{color:var(--yellow2)}
   </div>
 </header>
 
-<nav class="tabs"><div class="wrap tabsin"><button class="tabbtn on" data-t="t1">Volumen futuro</button><button class="tabbtn" data-t="t3">Revisión masterdata</button><button class="tabbtn" data-t="t4">Reabasto semanal</button><button class="tabbtn" data-t="t5">Inventario / coordenadas</button><button class="tabbtn" data-t="t7">Revisión TR vs TR futura</button><button class="tabbtn" data-t="t8">Carga RXM</button></div></nav>
+<nav class="tabs"><div class="wrap tabsin"><button class="tabbtn on" data-t="t1">Volumen futuro</button><button class="tabbtn" data-t="t3">Revisión masterdata</button><button class="tabbtn" data-t="t4">Reabasto semanal</button><button class="tabbtn" data-t="t5">Inventario / coordenadas</button><button class="tabbtn" data-t="t7">Revisión TR vs TR futura</button><button class="tabbtn" data-t="t8">Carga RXM</button><button class="tabbtn" data-t="t9">Reabastos históricos</button></div></nav>
 <div class="wrap" id="t1">
   <div class="panel">
     <div class="ptitle">Muelle de carga · archivos</div>
@@ -588,6 +588,45 @@ table.cmp td.hi{color:var(--yellow2)}
   <div id="rxmNote" class="note" style="margin-bottom:8px"></div>
   <div class="tbl" style="max-height:520px;overflow:auto"><table id="rxmTab"></table></div>
 </div></div>
+<div class="wrap" id="t9" style="display:none">
+  <div class="panel">
+    <div class="ptitle">Reabastos históricos · RXX y RXM</div>
+    <div class="note" style="margin:0 0 10px">Cada fila del WMS es un <b>movimiento</b> (una línea de reabasto). Cargás el Excel de reabastos históricos (columnas <code>documento</code>, <code>ean</code>, <code>cantidad</code>, <code>Fecha Hora Estado Linea</code>) y se calcula por día cuántos movimientos hubo de <b>RXX</b> y de <b>RXM</b>, y qué <b>zonas</b> movieron más. La <b>zona</b> sale del documento (<code>RXX-GR</code> → zona <b>G</b>, lado R). Si cargás otro archivo con días repetidos no se duplica: se identifica cada movimiento por su <code>id</code>.</div>
+    <label class="drop" id="dropRH">
+      <svg class="ico" viewBox="0 0 52 52"><rect x="6" y="14" width="40" height="32" rx="2" fill="#a87843" stroke="#7d5630" stroke-width="2"/><path d="M6 24h40M26 14v10" stroke="#7d5630" stroke-width="2"/><path d="M26 4v20m-7-7 7 7 7-7" stroke="#41b8a8" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <div><b>Soltá acá el Excel de reabastos históricos (Resurtido Día WMS)</b> o hacé clic para elegirlo
+        <small>Podés cargar varios archivos. Los datos quedan guardados en este navegador. Día = el del turno: lo ejecutado entre las 22:00 y las 23:59 cuenta para el día siguiente (se puede desactivar abajo).</small></div>
+      <input type="file" id="fiRH" accept=".xlsx,.xls,.csv" multiple hidden>
+    </label>
+    <div class="files" id="rhFiles"></div>
+    <div class="toolbar" style="margin-top:10px">
+      <label>Tipo <select id="rhTipo"><option value="T">RXX + RXM</option><option value="RXX">Solo RXX</option><option value="RXM">Solo RXM</option></select></label>
+      <label><input type="checkbox" id="rhLR" checked> Unir lados L/R (GL + GR = G)</label>
+      <label><input type="checkbox" id="rhTurno" checked> Regla de turno (22:00–23:59 = día siguiente)</label>
+      <label><input type="checkbox" id="rhNeg"> Incluir negadas (cantidad 0)</label>
+      <span class="spacer"></span>
+      <button class="btn" id="rhClear">Vaciar datos</button>
+    </div>
+    <div class="note" id="rhNote" style="margin-top:6px"></div>
+  </div>
+  <div id="rhKpis" class="kpis" style="margin:10px 0"></div>
+  <div class="panel">
+    <div class="toolbar" style="margin-bottom:12px"><div class="ptitle" style="margin:0">Movimientos por día</div><span class="spacer"></span><button class="btn" id="rhCopyDay">Copiar tabla</button></div>
+    <div class="tbl"><table class="daily" id="rhDay"></table></div>
+  </div>
+  <div class="panel">
+    <div class="toolbar" style="margin-bottom:12px"><div class="ptitle" style="margin:0">Zonas con más movimientos · general</div><span class="spacer"></span><button class="btn" id="rhCopyZone">Copiar tabla</button></div>
+    <div class="tbl" style="max-height:480px;overflow:auto"><table class="daily" id="rhZone"></table></div>
+  </div>
+  <div class="panel">
+    <div class="ptitle">Zonas con más movimientos · por día</div>
+    <div class="tbl"><table class="daily" id="rhTop"></table></div>
+  </div>
+  <div class="panel">
+    <div class="ptitle">Mapa de calor · zona × día (movimientos)</div>
+    <div class="tbl" style="max-height:560px;overflow:auto"><table class="daily" id="rhHeat"></table></div>
+  </div>
+</div>
 <div class="wrap" id="t7" style="display:none">
   <div class="panel">
     <div class="ptitle">Revisión TR vs TR futura</div><div class="note" style="margin:0 0 10px"><span class="trvP">PLAN</span>= Plan TR futura de Fountain9 (la teoría) &nbsp; <span class="trvE">EXCEL</span>= Excel de TR reales que cargás (lo que se ejecutó)</div>
@@ -1370,7 +1409,105 @@ $('#cTope').onchange=()=>{capCfg.tope=$('#cTope').checked;guardarCap();aplicarTR
 $('#revQ').oninput=()=>renderRev();
 $('#revCopy').onclick=()=>{if(!revRows.length)return;const L=['SKU ID\tSKU Name\tGrupo\tTemp.\tBatch plan\tCant. empaque V L\tVolumen V L\tStock Min\tStock Max\tDemanda prom/día\tPico diario\tMotivo\tQué revisar'];revRows.forEach(r=>L.push([r.s,r.name,r.grp,r.temp,rn(r.pb),rn(r.ve),rn(r.vol),rn(r.min),rn(r.max),r.dem?dec(r.prom):'',r.dem?rn(r.pico):'',r.motivo,r.sug].join('\t')));copy(L.join('\n'),'Lista para revisar copiada')};
 $('#mmCopy').onclick=()=>{if(!mmRows.length)return;const L=['SKU ID\tSKU Name\tGrupo\tTemp.\tBatch\tCant. empaque\tMin actual\tMax actual\tDemanda prom/día\tPico diario\tHolgura\tDías sobre Max\tEstado\tPolítica\tMin propuesto\tMax propuesto\tMin = Max'];mmRows.forEach(r=>L.push([r.s,r.name,r.grp,r.temp,rn(r.batch),rn(r.emp),rn(r.min),rn(r.max),r.hasDem?dec(r.prom):'',r.hasDem?rn(r.pico):'',r.hasDem?rn(r.max-r.pico):'',r.hasDem?r.over:'',!r.hasDem?'Sin demanda':(r.pico>r.max?'Corto':'OK'),r.pol,rn(r.minP),rn(r.maxP),r.minEqMax?'Sí':''].join('\t')));copy(L.join('\n'),'Detalle Min/Máx copiado')};
-document.querySelectorAll('.tabbtn').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tabbtn').forEach(x=>x.classList.toggle('on',x===b));['t1','t2','t3','t4','t5','t7','t8'].forEach(id=>$('#'+id).style.display=id===b.dataset.t?'':'none');if(b.dataset.t==='t2')renderMM();if(b.dataset.t==='t3')renderRev();if(b.dataset.t==='t4')renderSim();if(b.dataset.t==='t5')renderInv();if(b.dataset.t==='t7')trvRender();if(b.dataset.t==='t8')renderRxm()});
+// ===== Reabastos históricos (RXX / RXM) =====
+const RH_KEY='cd47_rh_v1';
+let RH={rows:[],files:[]};
+try{const _s=localStorage.getItem(RH_KEY);if(_s)RH=JSON.parse(_s)}catch(e){}
+function rhSave(){try{localStorage.setItem(RH_KEY,JSON.stringify(RH));$('#rhNote').textContent=''}catch(e){$('#rhNote').textContent='No pude guardar los datos en este navegador (son muchos); valen mientras no recargues la página.'}}
+const rhEsc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+const rhDow=iso=>['dom','lun','mar','mié','jue','vie','sáb'][new Date(iso+'T12:00:00Z').getUTCDay()];
+const rhDay=iso=>rhDow(iso)+' '+iso.slice(8,10)+'/'+iso.slice(5,7);
+function rhParseDT(v){
+  if(typeof v==='number'&&v>20000){const d=new Date(Math.round((v-25569)*864e5));return {d:d.toISOString().slice(0,10),h:d.getUTCHours()}}
+  const t=String(v||'').trim();let m=t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:[ T](\d{1,2}):(\d{2}))?/);
+  if(m)return {d:m[3]+'-'+String(m[2]).padStart(2,'0')+'-'+String(m[1]).padStart(2,'0'),h:m[4]?+m[4]:12};
+  m=t.match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{1,2}):(\d{2}))?/);
+  if(m)return {d:m[1]+'-'+m[2]+'-'+m[3],h:m[4]?+m[4]:12};
+  return null;
+}
+async function rhFiles(files){
+  const box=$('#rhFiles');
+  for(const f of files){
+    const chip=document.createElement('div');chip.className='chip load';chip.innerHTML='<div></div><div><div class="n">'+rhEsc(f.name)+'</div><div class="m">Leyendo…</div></div><div></div>';box.appendChild(chip);
+    try{
+      const {H,rows}=await readTable(f,['documento','cantidad']);
+      const ix=n=>H.findIndex(h=>nrm(h)===nrm(n));
+      const iDoc=ix('documento'),iQ=ix('cantidad'),iE=ix('ean'),iId=ix('id'),iDT=ix('Fecha Hora Estado Linea'),iD2=ix('fechaestadolinea'),iUb=ix('ubicacion'),iO=ix('ubicacionOrigen'),iC=ix('caja');
+      if(iDoc<0||iQ<0||(iDT<0&&iD2<0))throw new Error('Faltan columnas: documento, cantidad y Fecha Hora Estado Linea (o fechaestadolinea).');
+      const seen=new Set(RH.rows.map(r=>r[0]));let add=0,dup=0,skip=0;
+      for(const r of rows){
+        const doc=String(r[iDoc]||'').trim().toUpperCase(),m=doc.match(/^(RX[XM])-(.+)$/);
+        if(!m){if(doc)skip++;continue}
+        const dt=rhParseDT(iDT>=0?r[iDT]:r[iD2])||(iD2>=0?rhParseDT(r[iD2]):null);if(!dt){skip++;continue}
+        const q=Number(String(r[iQ]).replace(',','.'))||0,ean=iE>=0?String(r[iE]):'';
+        const id=iId>=0&&r[iId]!==''?String(r[iId]):[doc,iC>=0?r[iC]:'',ean,q,dt.d,dt.h,iO>=0?r[iO]:''].join('|');
+        if(seen.has(id)){dup++;continue}seen.add(id);
+        RH.rows.push([id,m[1],m[2],ean,q,dt.d,dt.h,(iUb>=0&&String(r[iUb]).toUpperCase()==='NEGADO')?1:0]);add++;
+      }
+      RH.files.push({name:f.name,add,dup,skip});
+      chip.className='chip';chip.innerHTML='<div></div><div><div class="n">'+rhEsc(f.name)+'</div><div class="m"><span class="tag">ok</span>'+nf.format(add)+' movimientos nuevos'+(dup?' · '+nf.format(dup)+' ya estaban':'')+(skip?' · '+nf.format(skip)+' filas ignoradas (no son RXX/RXM)':'')+'</div></div><div></div>';
+    }catch(e){chip.className='chip err';chip.innerHTML='<div></div><div><div class="n">'+rhEsc(f.name)+'</div><div class="m">'+rhEsc(e.message||e)+'</div></div><div></div>'}
+  }
+  rhSave();rhRender();
+}
+function rhAgg(rows,o){
+  const days=new Map(),zones=new Map();let neg=0;
+  for(const r of rows){
+    const tipo=r[1],zr=r[2],ean=r[3],q=r[4],iso=r[5],h=r[6],ng=r[7];
+    if(o.tipo!=='T'&&tipo!==o.tipo)continue;
+    if(ng){neg++;if(!o.neg)continue}
+    let day=iso;if(o.turno&&h>=22){const p=iso.split('-');day=new Date(Date.UTC(+p[0],+p[1]-1,+p[2]+1)).toISOString().slice(0,10)}
+    let z=zr;if(o.lr){const m=z.match(/^(.+)[LR]$/);if(m)z=m[1]}
+    let d=days.get(day);if(!d){d={RXX:{m:0,u:0},RXM:{m:0,u:0},skus:new Set(),zones:new Map()};days.set(day,d)}
+    d[tipo].m++;d[tipo].u+=q;d.skus.add(ean);d.zones.set(z,(d.zones.get(z)||0)+1);
+    let zz=zones.get(z);if(!zz){zz={RXX:{m:0,u:0},RXM:{m:0,u:0},days:new Map()};zones.set(z,zz)}
+    zz[tipo].m++;zz[tipo].u+=q;zz.days.set(day,(zz.days.get(day)||0)+1);
+  }
+  return {days,zones,neg};
+}
+function rhRender(){
+  const o={tipo:$('#rhTipo').value,lr:$('#rhLR').checked,turno:$('#rhTurno').checked,neg:$('#rhNeg').checked};
+  const box=$('#rhFiles');if(!box.children.length&&RH.files.length){box.innerHTML=RH.files.map(f=>'<div class="chip"><div></div><div><div class="n">'+rhEsc(f.name)+'</div><div class="m"><span class="tag">guardado</span>'+nf.format(f.add)+' movimientos</div></div><div></div></div>').join('')}
+  const K=$('#rhKpis'),TD=$('#rhDay'),TZ=$('#rhZone'),TT=$('#rhTop'),TH=$('#rhHeat');
+  if(!RH.rows.length){K.innerHTML='';for(const t of [TD,TZ,TT,TH])t.innerHTML='<tbody><tr><td class="l" style="padding:14px;color:var(--ink2)">Todavía no cargaste ningún archivo.</td></tr></tbody>';return}
+  const A=rhAgg(RH.rows,o),days=[...A.days.keys()].sort();
+  const zl=[...A.zones.entries()].map(([z,v])=>({z,xx:v.RXX.m,xm:v.RXM.m,t:v.RXX.m+v.RXM.m,u:v.RXX.u+v.RXM.u,nd:v.days.size,days:v.days})).sort((a,b)=>b.t-a.t||a.z.localeCompare(b.z));
+  const dl=days.map(k=>{const d=A.days.get(k);const tz=[...d.zones.entries()].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));return {k,xx:d.RXX.m,xm:d.RXM.m,t:d.RXX.m+d.RXM.m,uxx:d.RXX.u,uxm:d.RXM.u,sk:d.skus.size,tz}});
+  const T=dl.reduce((a,d)=>({xx:a.xx+d.xx,xm:a.xm+d.xm,u:a.u+d.uxx+d.uxm}),{xx:0,xm:0,u:0}),tot=T.xx+T.xm,maxD=Math.max(1,...dl.map(d=>d.t));
+  const best=dl.slice().sort((a,b)=>b.t-a.t)[0],topZ=zl[0];
+  const kp=(l,v,s)=>'<div class="kpi"><div class="l">'+l+'</div><div class="v">'+v+'</div><div class="s">'+s+'</div></div>';
+  K.innerHTML=kp('Movimientos',nf.format(tot),dl.length+' días · prom. '+nf.format(Math.round(tot/Math.max(1,dl.length)))+' por día')+kp('RXX',nf.format(T.xx),tot?nf1.format(T.xx*100/tot)+'% de los movimientos':'')+kp('RXM',nf.format(T.xm),tot?nf1.format(T.xm*100/tot)+'% de los movimientos':'')+kp('Unidades',nf.format(Math.round(T.u)),'movidas a picking')+kp('Día pico',best?rhDay(best.k):'—',best?nf.format(best.t)+' movimientos':'')+kp('Zona #1',topZ?rhEsc(topZ.z):'—',topZ?nf.format(topZ.t)+' movimientos ('+nf1.format(topZ.t*100/Math.max(1,tot))+'%)':'')+(A.neg?kp('Negadas',nf.format(A.neg),o.neg?'incluidas en el conteo':'no se cuentan (cantidad 0)'):'');
+  // por día
+  let h='<thead><tr><th class="l">Día</th><th>RXX</th><th>RXM</th><th>Total</th><th class="l" style="min-width:120px">RXX / RXM</th><th>Unid. RXX</th><th>Unid. RXM</th><th>SKUs</th><th class="l">Zonas con más movimientos</th></tr></thead><tbody>';
+  for(const d of dl){const w=d.t/maxD*100,px=d.t?d.xx*100/d.t:0;
+    h+='<tr><td class="l"><b>'+rhDay(d.k)+'</b></td><td>'+nf.format(d.xx)+'</td><td>'+nf.format(d.xm)+'</td><td><b>'+nf.format(d.t)+'</b></td><td class="l"><div style="width:'+w.toFixed(1)+'%;min-width:4px;height:10px;display:flex;border-radius:3px;overflow:hidden"><div style="width:'+px.toFixed(1)+'%;background:#41b8a8"></div><div style="flex:1;background:#ffd34d"></div></div></td><td>'+nf.format(Math.round(d.uxx))+'</td><td>'+nf.format(Math.round(d.uxm))+'</td><td>'+nf.format(d.sk)+'</td><td class="l">'+d.tz.slice(0,3).map(x=>rhEsc(x[0])+' <span style="color:var(--ink2)">('+nf.format(x[1])+')</span>').join(' · ')+'</td></tr>'}
+  h+='<tr class="tot"><td class="l"><b>Total</b></td><td><b>'+nf.format(T.xx)+'</b></td><td><b>'+nf.format(T.xm)+'</b></td><td><b>'+nf.format(tot)+'</b></td><td></td><td colspan="3"><b>'+nf.format(Math.round(T.u))+'</b> u</td><td></td></tr></tbody>';
+  TD.innerHTML=h;
+  // zonas general
+  h='<thead><tr><th>#</th><th class="l">Zona</th><th>RXX</th><th>RXM</th><th>Total</th><th>% del total</th><th>Unidades</th><th>Días con mov.</th><th>Prom. por día activo</th></tr></thead><tbody>';
+  zl.forEach((z,i)=>{h+='<tr><td>'+(i+1)+'</td><td class="l"><b>'+rhEsc(z.z)+'</b></td><td>'+nf.format(z.xx)+'</td><td>'+nf.format(z.xm)+'</td><td><b>'+nf.format(z.t)+'</b></td><td>'+nf1.format(z.t*100/Math.max(1,tot))+'%</td><td>'+nf.format(Math.round(z.u))+'</td><td>'+z.nd+'</td><td>'+nf1.format(z.t/z.nd)+'</td></tr>'});
+  TZ.innerHTML=h+'</tbody>';
+  // top por día
+  h='<thead><tr><th class="l">Día</th><th class="l">#1</th><th class="l">#2</th><th class="l">#3</th><th class="l">#4</th><th class="l">#5</th></tr></thead><tbody>';
+  for(const d of dl){h+='<tr><td class="l"><b>'+rhDay(d.k)+'</b></td>';for(let i=0;i<5;i++){const x=d.tz[i];h+='<td class="l">'+(x?'<b>'+rhEsc(x[0])+'</b> <span style="color:var(--ink2)">'+nf.format(x[1])+' ('+nf1.format(x[1]*100/Math.max(1,d.t))+'%)</span>':'—')+'</td>'}h+='</tr>'}
+  TT.innerHTML=h+'</tbody>';
+  // mapa de calor
+  const zs=zl.slice(0,25);let mx=1;for(const z of zs)for(const v of z.days.values())if(v>mx)mx=v;
+  h='<thead><tr><th class="l">Zona</th>'+dl.map(d=>'<th>'+rhDay(d.k)+'</th>').join('')+'<th>Total</th></tr></thead><tbody>';
+  for(const z of zs){h+='<tr><td class="l"><b>'+rhEsc(z.z)+'</b></td>';for(const d of dl){const v=z.days.get(d.k)||0;h+='<td style="'+(v?'background:rgba(255,211,77,'+(0.12+0.78*v/mx).toFixed(2)+');color:'+(v/mx>0.55?'#111':'inherit'):'color:var(--muted)')+'">'+(v?nf.format(v):'·')+'</td>'}h+='<td><b>'+nf.format(z.t)+'</b></td></tr>'}
+  TH.innerHTML=h+'</tbody>';
+  window.__rhCopy={day:[['Día','RXX','RXM','Total','Unid RXX','Unid RXM','SKUs','Zonas top']].concat(dl.map(d=>[rhDay(d.k),d.xx,d.xm,d.t,Math.round(d.uxx),Math.round(d.uxm),d.sk,d.tz.slice(0,3).map(x=>x[0]+' ('+x[1]+')').join(' · ')])),zone:[['#','Zona','RXX','RXM','Total','% total','Unidades','Días con mov.']].concat(zl.map((z,i)=>[i+1,z.z,z.xx,z.xm,z.t,(z.t*100/Math.max(1,tot)).toFixed(1)+'%',Math.round(z.u),z.nd]))};
+}
+{const dz=$('#dropRH'),fi=$('#fiRH');
+ ['dragenter','dragover'].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.add('over')}));
+ ['dragleave','drop'].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.remove('over')}));
+ dz.addEventListener('drop',e=>rhFiles([...e.dataTransfer.files]));
+ fi.onchange=()=>{rhFiles([...fi.files]);fi.value=''};
+ ['rhTipo','rhLR','rhTurno','rhNeg'].forEach(id=>$('#'+id).onchange=rhRender);
+ $('#rhClear').onclick=()=>{if(!RH.rows.length||confirm('¿Borrar los reabastos históricos guardados en este navegador?')){RH={rows:[],files:[]};rhSave();$('#rhFiles').innerHTML='';rhRender()}};
+ const cp=(k,btn)=>{const d=(window.__rhCopy||{})[k];if(!d)return;navigator.clipboard.writeText(d.map(r=>r.join('\t')).join('\n')).then(()=>{const t=btn.textContent;btn.textContent='Copiado';setTimeout(()=>btn.textContent=t,1200)})};
+ $('#rhCopyDay').onclick=e=>cp('day',e.target);$('#rhCopyZone').onclick=e=>cp('zone',e.target);}
+document.querySelectorAll('.tabbtn').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tabbtn').forEach(x=>x.classList.toggle('on',x===b));['t1','t2','t3','t4','t5','t7','t8','t9'].forEach(id=>$('#'+id).style.display=id===b.dataset.t?'':'none');if(b.dataset.t==='t2')renderMM();if(b.dataset.t==='t3')renderRev();if(b.dataset.t==='t4')renderSim();if(b.dataset.t==='t5')renderInv();if(b.dataset.t==='t7')trvRender();if(b.dataset.t==='t8')renderRxm();if(b.dataset.t==='t9')rhRender()});
 // V L precargada (CSV Inventarios Rappi-ID · V L)
 try{
   const V=JSON.parse($('#vlbase').textContent);const map=new Map();
