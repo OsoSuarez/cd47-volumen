@@ -154,6 +154,31 @@ for u, ss in skus_u.items():
 print('UBIC: %d SKUs con ubicacion de picking · %d con capacidad real en todas sus ubicaciones' %
       (len(UB), sum(1 for x in UB.values() if x[2] == x[1] and x[1] > 0)))
 
+
+# 2c) Zonas (prefijo de la ubicacion: G, F, A, REF, CON...): ocupacion de posiciones de picking y zona de cada SKU
+def zona_de(u):
+    m_ = re.match(r'[A-Za-z]+', u or '')
+    return m_.group(0).upper() if m_ else ''
+_zt, _zo = defaultdict(int), defaultdict(int)
+for u in CAPU:
+    z_ = zona_de(u)
+    if z_:
+        _zt[z_] += 1
+        if occ.get(u, 0) > 0:
+            _zo[z_] += 1
+ZOCC = {z_: round(_zo[z_] / t_, 4) for z_, t_ in _zt.items() if t_ >= 30}
+ZSKU = {}
+_ia = col(H, 'Area')
+_H2, _rows2 = read_csv(os.path.join(DATOS, 'REFERENCIA.csv'))
+for r_ in _rows2:
+    if _ia >= 0 and get(r_, _ia).strip().lower() != 'picking':
+        continue
+    s_ = int(re.sub(r'\D', '', get(r_, ie)) or 0)
+    u_ = get(r_, iu)
+    if s_ and u_ in CAPU and s_ not in ZSKU:
+        ZSKU[s_] = zona_de(u_)
+print('ZONAS ocupacion picking:', sorted(ZOCC.items(), key=lambda x: -_zt[x[0]])[:12], '· SKUs con zona:', len(ZSKU))
+
 # 2b) Almacenamiento (Area = almacenamiento) y cruce sync_id -> SKU para la solapa de reabasto
 ALM, SYNC = defaultdict(float), {}
 isync, ia2 = col(H, 'sync_id'), ia
@@ -227,6 +252,8 @@ if _m:
 alm_out = {str(k): (int(v) if float(v).is_integer() else v) for k, v in ALM.items() if v > 0}
 tpl = patch(tpl, 'ALM', alm_out)
 tpl = patch(tpl, 'SYNC', {str(k): v for k, v in SYNC.items()})
+tpl = patch(tpl, 'ZOCC', ZOCC)
+tpl = patch(tpl, 'ZSKU', {str(k): v for k, v in ZSKU.items()})
 tpl = patch(tpl, 'UBIC', {str(k): [round(v[0]), v[1], v[2]] for k, v in UB.items()})
 CAPG = defaultdict(lambda: [0, 0])
 for u, c in CAPU.items():
