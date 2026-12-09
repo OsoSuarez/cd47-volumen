@@ -246,6 +246,7 @@ if os.path.exists(_ops):
         if tot and tot > 0 and occ is not None and occ >= 0 and occ / tot <= 5:
             _new[g] = round(occ / tot, 4)
             _upd += 1
+print('OCUPACION grupos:', {g_: round(v_*100, 1) for g_, v_ in _new.items() if g_ in ('PM','BEB1','BEB2','DES1','DES2','DES3','SNA','MAS1','MAS2','CH1')})
 print('Ocupación del Sheet de operación: %d grupos actualizados, %d en total' % (_upd, len(_new)))
 if _m:
     tpl = tpl.replace(_m.group(0), 'const OCUP_SHEET=' + as_json(_new) + ';', 1)
