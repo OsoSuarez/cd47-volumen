@@ -38,7 +38,10 @@ def pnum(s):
         return None
 
 def is_one(v):
-    return re.sub(r'\.0+$', '', v.strip()) == '1'
+    try:
+        return float(str(v).strip().replace(',', '.')) == 1  # acepta 1, 01, 1.0
+    except ValueError:
+        return False
 
 def is_yes(v):
     return bool(re.match(r'^(true|1|verdadero|si|sí|x)$', v.strip(), re.I))
