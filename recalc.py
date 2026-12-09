@@ -259,6 +259,13 @@ if _m:
 alm_out = {str(k): (int(v) if float(v).is_integer() else v) for k, v in ALM.items() if v > 0}
 tpl = patch(tpl, 'ALM', alm_out)
 tpl = patch(tpl, 'SYNC', {str(k): v for k, v in SYNC.items()})
+try:
+    _pj = json.loads(open(os.path.join(HERE, 'pallet.json'), encoding='utf-8').read())
+except Exception as _e:
+    _pj = {}
+    print('AVISO sin pallet.json', _e)
+print('PALLET: %d SKUs con unidades por pallet' % len(_pj))
+tpl = patch(tpl, 'PALLET', _pj)
 tpl = patch(tpl, 'ZOCC', ZOCC)
 tpl = patch(tpl, 'ZSKU', {str(k): v for k, v in ZSKU.items()})
 tpl = patch(tpl, 'UBIC', {str(k): [round(v[0]), v[1], v[2]] for k, v in UB.items()})
