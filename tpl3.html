@@ -1642,7 +1642,8 @@ async function loadInv(file){
     if(zoneExcl(z)||difer(z,u))continue;
     const sal=pInt(r[c.s]);if(isNaN(sal))continue;
     const af=c.a>=0&&String(r[c.a]).trim().toLowerCase()==='picking'?1:0;
-    arr.push([sku,u,sal,af]);
+    const alm=c.a>=0&&String(r[c.a]).trim().toLowerCase()==='almacenamiento'?1:0;
+    arr.push([sku,u,sal,af,alm]);
   }
   INV={arr};
 }
@@ -1654,6 +1655,7 @@ function recalcInv(){
       nS[sku]=(nS[sku]||0)+sal;occ.set(u,(occ.get(u)||0)+sal);
     }
     STK=nS;
+    {const nA={};for(const [sku,u,sal,af,alm] of INV.arr){if(alm===1&&sal>0)nA[sku]=(nA[sku]||0)+sal}if(Object.keys(nA).length)ALM=nA}// el stock de almacenamiento tambien viene del archivo cargado
     if(PICKS){
       for(const k in POOL)POOL[k].F=0;
       for(const [u,s] of occ){if(s<=0)continue;const k=pkey(PICKS.get(u));POOL[k]=POOL[k]||{E:0,F:0};POOL[k].F++}
