@@ -1023,6 +1023,7 @@ function renderAll(){
   $('#capT').textContent='Tareas por día · línea verde = capacidad (personal × productividad × HH)';
   bars('#chT',D,T,'#41b8a8','tareas',capRef);
   renderTemp(D,A);renderDaily(D,A);renderMat('U');renderMat('T');
+  try{rxmRefresh()}catch(e){}
 }
 
 function bars(sel,D,V,color,unit,capRef,alt){
@@ -1660,7 +1661,7 @@ function recalcInv(){
   }
   OCC={};OCUP={};
   for(const g in GROUPS){const p=POOL[pkey(g)]||{E:0,F:0};OCC[g]={E:p.E,F:p.F};OCUP[g]=p.E>0?p.F/p.E:null}
-  renderPolicy();renderMM();renderSim();renderInv();updFecha();
+  renderPolicy();renderMM();renderSim();renderInv();updFecha();rxmRefresh();
 }
 async function loadInvFile(file,kind){
   const st=$('#invStatus');st.textContent='Leyendo '+file.name+'…';
@@ -1921,6 +1922,7 @@ function rxmCarga(P){
   return {H:['producto','minStock','maxStock','diasCedi','diasProveedor','grupo'],rows,n:sel.size,ceros:rows.filter(r=>r[1]===0&&r[2]===0).length};
 }
 let rxmP=null,rxmDia=0;
+function rxmRefresh(){try{const e=document.getElementById('t8');if(e&&e.style.display!=='none'&&typeof agg!=='undefined'&&agg&&mm)renderRxm()}catch(err){}}
 function renderRxm(){
   if(!agg||!agg.dates.length||!mm){$('#rxmTab').innerHTML='<tr><td class="empty">Cargá el plan y la V L.</td></tr>';return}
   mmCalc();const C=simCfg();const P=rxmP=planRXM(C);const nD=P.D.length;
