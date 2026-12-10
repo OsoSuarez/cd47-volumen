@@ -580,7 +580,7 @@ table.cmp td.hi{color:var(--yellow2)}
   </div>
   <div id="rxmKpis" class="kpis" style="margin-bottom:10px"></div>
   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
-    <select id="rxmF"><option value="all">Todos los SKUs de la lista</option><option value="up">Solo con Min/Max sugerido (↑)</option><option value="sin">Solo sin Min/Max</option></select> <button id="rxmDl" class="y">Descargar carga de hoy (CSV)</button><button id="rxmCopy">Copiar carga de hoy</button><button id="rxmDoi">Descargar estrategia + DOI (CSV)</button><button id="rxmAud" title="Cada tarea del día con stock de picking, demanda, cobertura y chequeo de si es obligatoria (stock < demanda y hay en almacenamiento)">Auditar obligatorios y adelantos (CSV)</button><button id="rxmPend" title="Obligatorios que no entran ni con la tolerancia, ordenados por cobertura (los de menos stock primero)">Descargar obligatorios sin cubrir (CSV)</button>
+    <select id="rxmF"><option value="all">Todos los SKUs de la lista</option><option value="up">Solo con Min/Max sugerido (↑)</option><option value="sin">Solo sin Min/Max</option></select> <button id="rxmDl" class="y">Descargar carga de hoy (CSV)</button><button id="rxmCopy">Copiar carga de hoy</button><button id="rxmDoi">Descargar estrategia + DOI (CSV)</button><button id="rxmAud" title="Cada tarea del día con stock de picking, demanda, cobertura y chequeo de si es obligatoria (stock < demanda y hay en almacenamiento)">Auditar obligatorios y adelantos de la semana (CSV)</button><button id="rxmPend" title="Obligatorios que no entran ni con la tolerancia, ordenados por cobertura (los de menos stock primero)">Descargar obligatorios sin cubrir (CSV)</button>
   </div>
   <div id="rxmSem" class="tbl" style="margin-bottom:12px"></div>
   <div class="ptitle" style="margin:6px 0">Nivel de ocupación por zona y regla del Max <span class="note" style="font-weight:400">(fuente: Sheet de operación, solapa SALUD DEPOSITO)</span></div>
@@ -1970,15 +1970,17 @@ $('#rxmPend').onclick=()=>{if(!rxmP)renderRxm();if(!rxmP)return;const j=rxmDia,L
   const rows=L.map(r=>[r.it.s,q(r.it.name),r.it.pool,f1(r.sIni),f1(r.dd),f1(r.dd>0?r.sIni/r.dd:null),f1(+(ALM[String(r.it.s)]||0)),r.it.sinMM?'':f1(r.it.min),r.it.sinMM?'':f1(r.it.maxV)].join(';'));
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+[H.join(';')].concat(rows).join('\n')],{type:'text/csv;charset=utf-8'}));
   a.download=`OBLIGATORIOS_SIN_CUBRIR_${rxmP.D[j]}.csv`;a.click();URL.revokeObjectURL(a.href);toast(`${nf.format(L.length)} obligatorios sin cubrir · ${fmtD(rxmP.D[j])}`)};
-$('#rxmAud').onclick=()=>{if(!rxmP)renderRxm();if(!rxmP)return;const j=rxmDia,fuente=(RXW&&j===0)?'WMS Resurtido':'Plan F9';
-  const L=(rxmP.lista[j]||[]).map(r=>({r,tipo:r.tipo})).concat((rxmP.pendAll[j]||[]).map(r=>({r,tipo:'Obligatorio sin cubrir'})));
+$('#rxmAud').onclick=()=>{if(!rxmP)renderRxm();if(!rxmP)return;
   const f1=x=>x==null||!isFinite(x)?'':(Math.round(x*100)/100).toString().replace('.',','),q=x=>'"'+String(x==null?'':x).replace(/"/g,'""')+'"';
-  L.sort((a,b)=>(a.tipo<b.tipo?-1:a.tipo>b.tipo?1:0)||a.r.sIni/(a.r.dd||1)-b.r.sIni/(b.r.dd||1));
-  const H=['Tipo','SKU','Producto','Grupo','Pool','Stock picking','Demanda del dia','Fuente demanda','Cobertura (dias)','Stock almacenamiento','Cant a reponer','Min V L','Max V L','Max propuesto','Es obligatorio? (stock<demanda y hay en almacenamiento)'];
-  const rows=L.map(({r,tipo})=>{const it=r.it,alm0=+(ALM[String(it.s)]||0),oblig=r.sIni<r.dd&&r.dd>0&&(tipo==='Obligatorio sin cubrir'?it.A>0:alm0>0);
-    return [tipo,it.s,q(it.name),q(it.grp),it.pool,f1(r.sIni),f1(r.dd),fuente,f1(r.dd>0?r.sIni/r.dd:null),f1(alm0),f1(r.q||0),it.sinMM?'':f1(it.min),it.sinMM?'':f1(it.maxV),f1(it.max),oblig?'SI':'NO'].join(';')});
+  const H=['Fecha','Tipo','SKU','Producto','Grupo','Pool','Stock picking','Demanda del dia','Fuente demanda','Cobertura (dias)','Stock almacenamiento','Cant a reponer','Min V L','Max V L','Max propuesto','Es obligatorio? (stock<demanda y hay en almacenamiento)'];
+  const rows=[];let n=0;
+  rxmP.D.forEach((dia,j)=>{const fuente=(RXW&&j===0)?'WMS Resurtido':'Plan F9';
+    const L=(rxmP.lista[j]||[]).map(r=>({r,tipo:r.tipo})).concat((rxmP.pendAll[j]||[]).map(r=>({r,tipo:'Obligatorio sin cubrir'})));
+    L.sort((a,b)=>(a.tipo<b.tipo?-1:a.tipo>b.tipo?1:0)||a.r.sIni/(a.r.dd||1)-b.r.sIni/(b.r.dd||1));
+    for(const {r,tipo} of L){const it=r.it,alm0=+(ALM[String(it.s)]||0),oblig=r.sIni<r.dd&&r.dd>0&&(tipo==='Obligatorio sin cubrir'?it.A>0:(j===0?alm0>0:it.A+(r.q||0)>0));n++;
+      rows.push([dia,tipo,it.s,q(it.name),q(it.grp),it.pool,f1(r.sIni),f1(r.dd),fuente,f1(r.dd>0?r.sIni/r.dd:null),f1(j===0?alm0:it.A+(r.q||0)),f1(r.q||0),it.sinMM?'':f1(it.min),it.sinMM?'':f1(it.maxV),f1(it.max),oblig?'SI':'NO'].join(';'))}});
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+[H.join(';')].concat(rows).join('\n')],{type:'text/csv;charset=utf-8'}));
-  a.download=`AUDITORIA_RXM_${rxmP.D[j]}.csv`;a.click();URL.revokeObjectURL(a.href);toast(`${nf.format(L.length)} filas · ${fmtD(rxmP.D[j])}`)};
+  a.download=`AUDITORIA_RXM_semana_${rxmP.D[0]}.csv`;a.click();URL.revokeObjectURL(a.href);toast(`${nf.format(n)} filas · ${rxmP.D.length} dias`)};
 $('#rxmWms').onchange=e=>rxmLoadWms(e.target.files[0]);
 $('#rxmCob').onchange=()=>{try{localStorage.setItem('cd47_rxmcob',String(rxmCobDias()))}catch(e){}renderRxm();try{renderSim()}catch(e){}};
 try{const v=localStorage.getItem('cd47_rxmcob');if(v!=null)$('#rxmCob').value=v}catch(e){}
