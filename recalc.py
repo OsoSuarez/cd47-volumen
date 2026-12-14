@@ -266,6 +266,13 @@ except Exception as _e:
     print('AVISO sin pallet.json', _e)
 print('PALLET: %d SKUs con unidades por pallet' % len(_pj))
 tpl = patch(tpl, 'PALLET', _pj)
+try:
+    _mq = json.loads(open(os.path.join(HERE, 'mbq.json'), encoding='utf-8').read())
+except Exception as _e:
+    _mq = {}
+    print('AVISO sin mbq.json', _e)
+print('MBQ: %d SKUs con Master Box Quantity (volumetria)' % len(_mq))
+tpl = patch(tpl, 'MBQ', _mq)
 tpl = patch(tpl, 'ZOCC', ZOCC)
 tpl = patch(tpl, 'ZSKU', {str(k): v for k, v in ZSKU.items()})
 tpl = patch(tpl, 'UBIC', {str(k): [round(v[0]), v[1], v[2]] for k, v in UB.items()})

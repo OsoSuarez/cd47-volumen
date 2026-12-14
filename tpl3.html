@@ -467,6 +467,19 @@ table.cmp td.hi{color:var(--yellow2)}
     <div class="tbl" style="max-height:700px"><table id="revTbl"></table></div>
     <div class="note" id="revNote"></div>
   </div>
+  <div class="kpis" id="bsKpis" style="margin-top:16px"></div>
+  <div class="panel">
+    <div class="toolbar" style="margin-bottom:12px;row-gap:10px">
+      <div class="ptitle" style="margin:0">Batch size (MOQ de transferencia) vs rotación y Master Box</div><span class="spacer"></span>
+      <label>Días máx. por envío · ambiente <input type="number" id="bsCapA" value="7" min="1" step="0.5" style="width:64px"></label>
+      <label>frío <input type="number" id="bsCapF" value="3" min="0.5" step="0.5" style="width:64px"></label>
+      <select id="bsFil"><option value="subir">Subir batch (ahorra líneas)</option><option value="menor">Batch &lt; MBQ</option><option value="sinmbq">Sin MBQ</option><option value="dif">MBQ V L ≠ volumetría</option><option value="todos">Todos</option></select>
+      <input type="search" id="bsQ" placeholder="Buscar SKU o nombre…">
+      <button class="btn y" id="bsCopy">Copiar</button>
+    </div>
+    <div class="tbl" style="max-height:700px"><table id="bsTbl"></table></div>
+    <div class="note" id="bsNote"></div>
+  </div>
 </div>
 <div class="wrap sim" id="t4" style="display:none">
   <div class="panel" id="semFuente" style="display:none;border:1px solid #1f5a52;color:#9fe3d6;font-size:13px"></div>
@@ -1304,6 +1317,61 @@ function renderRev(){
   T.innerHTML=h+'</tbody>';
   N.textContent=(list.length>300?`Se muestran 300 de ${nf.format(list.length)}; el botón Copiar lleva todas. `:'')+'A revisar = SKUs con grupo (sin "SIN GRUPO") donde falta el batch del plan o la Cantidad Empaque de la V L, o donde ambos existen y no coinciden. La indicación es orientativa: confirmar con el dato de compras o de ID antes de cambiar el plan o la V L.';
 }
+
+// ---------- Batch size (MOQ) vs rotacion y Master Box ----------
+// Linea = tienda x SKU x dia del plan (1 linea de picking en el CD). Con un batch N mayor, la tienda recibe
+// ceil(unidades semana / N) envios (nunca mas que las lineas actuales). Se elige el N que mas lineas ahorra
+// sin que mas del 25% de las unidades vayan a tiendas donde un envio cubra mas dias que el tope.
+let bsRows=[];
+function bsGcd(a,b){while(b){[a,b]=[b,a%b]}return a}
+function renderBatch(){
+  const T=$('#bsTbl'),K=$('#bsKpis'),N=$('#bsNote');
+  if(!agg||!agg.M||!agg.M.q.length){K.innerHTML='';T.innerHTML='<tr><td class="empty">Sin plan cargado.</td></tr>';N.textContent='';return}
+  const nD=agg.dates.length||1,capA=Math.max(.5,+$('#bsCapA').value||7),capF=Math.max(.5,+$('#bsCapF').value||3),M=agg.M;
+  const per=new Map();
+  for(let i=0;i<M.q.length;i++){const s=M.s[i];let a=per.get(s);if(!a){a=new Map();per.set(s,a)}let r=a.get(M.w[i]);if(!r){r=[];a.set(M.w[i],r)}r.push(M.q[i])}
+  const rows=[];
+  for(const [s,sw] of per){
+    const sk=skus.get(s)||{},info=mm&&mm.map.get(s)||{};
+    const B=(sk.batch>0)?sk.batch:NaN;if(isNaN(B))continue;
+    const ev=info.emp>0?info.emp:0,em=MBQ[String(s)]>0?MBQ[String(s)]:0,mb=ev||em;
+    const fte=ev?'V L':(em?'Volum.':'—'),dif=ev&&em&&ev!==em;
+    const cold=/refriger|freez|congel/i.test(sk.temp||''),cap=cold?capF:capA;
+    let L=0,U=0,uno=0,menor=0;
+    for(const v of sw.values()){for(const q of v){L++;U+=q;if(q<=B)uno++;if(mb>0&&q<mb)menor++}}
+    const cs=new Set([B]);
+    if(mb>0){const g=bsGcd(B,mb),lcm=B/g*mb;for(let k=1;B*k<mb&&k<=200;k++)cs.add(B*k);for(let m=1;m<=10;m++)cs.add(lcm*m)}else for(let k=2;k<=80;k++)cs.add(B*k);
+    const ev2=n=>{let nw=0,over=0;for(const v of sw.values()){let u=0;for(const q of v)u+=q;nw+=Math.min(v.length,Math.ceil(u/n-1e-9));if(n>cap*u/nD+1e-9)over+=u}return{nw,ov:over/U,cov:U>0?n*sw.size*nD/U:NaN}};
+    let best={sv:0,n:B,ov:0,nw:L,cov:NaN};
+    for(const n of [...cs].sort((a,b)=>a-b)){if(n<B)continue;const e=ev2(n);if(e.ov<=0.25&&L-e.nw>best.sv)best={sv:L-e.nw,n,ov:e.ov,nw:e.nw,cov:e.cov}}
+    if(best.n===B)best.cov=ev2(B).cov;
+    let aM=0;if(mb>B){const g=bsGcd(B,mb),n=B/g*mb;aM=L-ev2(n).nw}
+    const subir=best.sv>=Math.max(2,.05*L)&&best.n>B;
+    let dict;
+    if(subir)dict=`Subir a ${f0(best.n)}: ahorra ${f0(best.sv)} lín./sem.`;
+    else if(mb>0&&B>mb&&B%mb!==0)dict='Batch no es múltiplo del MBQ';
+    else if(best.cov>cap*1.5&&!isNaN(best.cov))dict='Batch ya cubre más días que el tope';
+    else dict='Batch OK para su rotación';
+    rows.push({s,name:sk.name||info.name||'',temp:sk.temp||'',B,mb,fte,dif,ev,em,L,U,nT:sw.size,pUno:uno/L,pMen:mb>0?menor/L:NaN,n:best.n,nw:best.nw,sv:best.sv,aM,cov:best.cov,ov:best.ov,subir,dict,rel:!(mb>0)?'Sin MBQ':B<mb?'Batch < MBQ':B===mb?'Batch = MBQ':(B%mb===0?'Batch múltiplo':'Batch no múltiplo')});
+  }
+  const tL=rows.reduce((a,r)=>a+r.L,0),tS=rows.reduce((a,r)=>a+(r.subir?r.sv:0),0),nS=rows.filter(r=>r.subir).length;
+  K.innerHTML=[
+    ['Líneas de picking / sem',nf.format(tL),`${nf.format(rows.length)} SKUs del plan (tienda×SKU×día)`],
+    ['Líneas que se ahorran',nf.format(tS),`${tL?nf1.format(tS/tL*100):0}% de las líneas subiendo batch`],
+    ['SKUs a subir batch',nf.format(nS),'ahorran ≥2 líneas y ≥5% de las suyas'],
+    ['Batch < MBQ',nf.format(rows.filter(r=>r.rel==='Batch < MBQ').length),'se abre caja al pickear'],
+    ['Sin MBQ',nf.format(rows.filter(r=>r.rel==='Sin MBQ').length),'ni en V L ni en volumetría'],
+  ].map(([l,v,s])=>`<div class="kpi"><div class="l">${l}</div><div class="v">${v}</div><div class="s">${s}</div></div>`).join('');
+  const fil=$('#bsFil').value,q=($('#bsQ').value||'').trim().toLowerCase();
+  const list=rows.filter(r=>(fil==='todos'||(fil==='subir'&&r.subir)||(fil==='menor'&&r.rel==='Batch < MBQ')||(fil==='sinmbq'&&r.rel==='Sin MBQ')||(fil==='dif'&&r.dif))&&(!q||String(r.s).includes(q)||r.name.toLowerCase().includes(q))).sort((a,b)=>(b.sv-a.sv)||(b.L-a.L));
+  bsRows=list;
+  let h='<thead><tr><th class="l">SKU</th><th class="l">Producto</th><th class="l">Temp.</th><th>Batch</th><th>MBQ</th><th class="l">Fte MBQ</th><th>Tiendas</th><th>Lín sem</th><th>U sem</th><th>% 1 batch</th><th>% &lt; caja</th><th>Batch sug</th><th>Lín nuevas</th><th>Lín ahorro</th><th>Ahorro a MBQ</th><th>Días x envío</th><th class="l">Batch vs MBQ</th><th class="l">Dictamen</th></tr></thead><tbody>';
+  for(const r of list.slice(0,400))h+=`<tr><td class="l mono">${r.s}</td><td class="l nm" title="${esc(r.name)}">${esc(r.name)}</td><td class="tc">${tSt(r.temp)[1]} ${esc(r.temp)}</td><td>${f0(r.B)}</td><td title="${r.dif?'V L '+r.ev+' · volumetría '+r.em:''}" style="${r.dif?'color:#ffd34d':''}">${f0(r.mb)}${r.dif?' ⚠':''}</td><td class="l">${r.fte}</td><td>${f0(r.nT)}</td><td>${f0(r.L)}</td><td>${f0(r.U)}</td><td>${nf1.format(r.pUno*100)}%</td><td>${isNaN(r.pMen)?'—':nf1.format(r.pMen*100)+'%'}</td><td><b>${r.n>r.B?f0(r.n):'—'}</b></td><td>${r.n>r.B?f0(r.nw):'—'}</td><td style="color:${r.sv>0?'#8be28b':'inherit'}">${r.sv>0?f0(r.sv):'—'}</td><td>${r.aM>0?f0(r.aM):'—'}</td><td>${isNaN(r.cov)?'—':nf1.format(r.cov)}</td><td class="l">${r.rel}</td><td class="l" style="color:${r.subir?'#ffd34d':'inherit'}">${r.dict}</td></tr>`;
+  T.innerHTML=h+'</tbody>';
+  N.textContent=(list.length>400?`Se muestran 400 de ${nf.format(list.length)}; Copiar lleva todas. `:'')+`Demanda = plan cargado (${nD} días). Línea = tienda×SKU×día. MBQ = Cantidad Empaque de la V L; si falta, el Master Box de la hoja de volumetría (⚠ = los dos difieren). Batch sug = el batch (múltiplo del batch actual y del MBQ) que más líneas ahorra sin que más del 25% de las unidades vayan a tiendas donde un envío cubra más de ${capA} días (ambiente) o ${capF} (frío) de su demanda. "% 1 batch" = líneas que hoy piden exactamente 1 batch; "% < caja" = líneas menores a un MBQ. "Ahorro a MBQ" = líneas que se ahorrarían llevando el batch al MBQ, sin tope de días. Días x envío = cuántos días de la demanda promedio de una tienda cubre un envío con el batch sugerido (o el actual).`;
+}
+$('#bsQ').oninput=()=>renderBatch();$('#bsFil').onchange=()=>renderBatch();$('#bsCapA').onchange=()=>renderBatch();$('#bsCapF').onchange=()=>renderBatch();
+$('#bsCopy').onclick=()=>{if(!bsRows.length)return;const rn=v=>isNaN(v)?'':Math.round(v);const L=['SKU\tProducto\tTemp\tBatch\tMBQ\tFte MBQ\tTiendas\tLín sem\tU sem\t% 1 batch\t% < caja\tBatch sug\tLín nuevas\tLín ahorro\tAhorro a MBQ\tDías x envío\tBatch vs MBQ\tDictamen'];bsRows.forEach(r=>L.push([r.s,r.name,r.temp,rn(r.B),rn(r.mb),r.fte,r.nT,r.L,rn(r.U),rn(r.pUno*100),isNaN(r.pMen)?'':rn(r.pMen*100),r.n>r.B?r.n:'',r.n>r.B?r.nw:'',r.sv>0?r.sv:'',r.aM>0?r.aM:'',isNaN(r.cov)?'':nf1.format(r.cov),r.rel,r.dict].join('\t')));copy(L.join('\n'),'Análisis de batch copiado')};
 let mmProp=new Map();
 const AREAS=["SECOS", "REFRIGERADOS", "CONGELADOS", "QUIMICOS", "JAULA", "ALTA ROTACION SECOS"];
 const GROUPS={"QMFC": {"area": "QUIMICOS", "flujo": "MFC", "skus": 995, "variants": "QMFC, qmfc"}, "FMFCCU1": {"area": "SECOS", "flujo": "MFC", "skus": 533, "variants": "FMFCCU1"}, "FMFCCU2": {"area": "SECOS", "flujo": "MFC", "skus": 475, "variants": "FMFCCU2"}, "REFMFC": {"area": "REFRIGERADOS", "flujo": "MFC", "skus": 430, "variants": "REFMFC, refmfc"}, "BEB1": {"area": "SECOS", "flujo": "FULLCASE", "skus": 390, "variants": "BEB1, beb1"}, "DES3": {"area": "SECOS", "flujo": "FULLCASE", "skus": 357, "variants": "DES3, des3"}, "FMFCBU": {"area": "SECOS", "flujo": "MFC", "skus": 352, "variants": "FMFCBU, fmfcbu"}, "BEB2": {"area": "SECOS", "flujo": "FULLCASE", "skus": 305, "variants": "BEB2, beb2"}, "FMFCAB": {"area": "SECOS", "flujo": "MFC", "skus": 304, "variants": "FMFCAB, fmfcab"}, "DES2": {"area": "SECOS", "flujo": "FULLCASE", "skus": 302, "variants": "DES2, des2"}, "CONMFC": {"area": "CONGELADOS", "flujo": "MFC", "skus": 253, "variants": "CONMFC, CONmfc, conmfc"}, "FMFCUP1": {"area": "SECOS", "flujo": "MFC", "skus": 191, "variants": "FMFCUP1"}, "FMFCUP2": {"area": "SECOS", "flujo": "MFC", "skus": 173, "variants": "FMFCUP2"}, "SNA": {"area": "SECOS", "flujo": "FULLCASE", "skus": 166, "variants": "SNA, sna"}, "FMFCAU": {"area": "SECOS", "flujo": "MFC", "skus": 164, "variants": "FMFCAU, fmfcau"}, "REF": {"area": "REFRIGERADOS", "flujo": "FULLCASE", "skus": 154, "variants": "REF, REf, ref"}, "CP2": {"area": "QUIMICOS", "flujo": "FULLCASE", "skus": 148, "variants": "CP2, cp2"}, "DES1": {"area": "SECOS", "flujo": "FULLCASE", "skus": 136, "variants": "DES1, des1"}, "CIG": {"area": "JAULA", "flujo": "MFC", "skus": 100, "variants": "CIG, cig"}, "CH1": {"area": "QUIMICOS", "flujo": "FULLCASE", "skus": 84, "variants": "CH1, ch1"}, "JAULAQ": {"area": "JAULA", "flujo": "MFC", "skus": 83, "variants": "JAULAQ, jaulaq"}, "CON": {"area": "CONGELADOS", "flujo": "FULLCASE", "skus": 79, "variants": "CON, con"}, "CP1": {"area": "QUIMICOS", "flujo": "FULLCASE", "skus": 65, "variants": "CP1, cp1"}, "CONSIG": {"area": "JAULA", "flujo": "MFC", "skus": 55, "variants": "CONSIG"}, "CH2": {"area": "QUIMICOS", "flujo": "FULLCASE", "skus": 52, "variants": "CH2, ch2"}, "MMFCL": {"area": "QUIMICOS", "flujo": "MFC", "skus": 46, "variants": "MMFCL, mmfcl"}, "MMFCP": {"area": "QUIMICOS", "flujo": "MFC", "skus": 42, "variants": "MMFCP, mmfcp"}, "PM": {"area": "ALTA ROTACION SECOS", "flujo": "FULLCASE", "skus": 41, "variants": "PM"}, "MAS2": {"area": "QUIMICOS", "flujo": "FULLCASE", "skus": 37, "variants": "MAS2, mas2"}, "MAS1": {"area": "QUIMICOS", "flujo": "FULLCASE", "skus": 30, "variants": "MAS1"}, "LP": {"area": "REFRIGERADOS", "flujo": "MFC", "skus": 28, "variants": "LP"}, "CLP": {"area": "CONGELADOS", "flujo": "MFC", "skus": 16, "variants": "CLP"}, "JAULAF": {"area": "JAULA", "flujo": "MFC", "skus": 16, "variants": "JAULAF, jaulaf"}, "TF": {"area": "REFRIGERADOS", "flujo": "MFC", "skus": 15, "variants": "TF"}, "FYV": {"area": "REFRIGERADOS", "flujo": "MFC", "skus": 5, "variants": "FYV"}, "SENSIBLES": {"area": "SECOS", "flujo": "FULLCASE", "skus": 5, "variants": "SENSIBLES, sensibles"}, "JAULA": {"area": "JAULA", "flujo": "MFC", "skus": 1, "variants": "JAULA"}, "CARBON": {"area": "QUIMICOS", "flujo": "FULLCASE", "skus": 1, "variants": "CARBON"}};
@@ -1329,6 +1397,7 @@ let SYNC={};
 let CAPG={};   // grupo de ubicacion -> [ubicaciones de Piso 1, con capacidad cubica real]
 let ZOCC={};   // ocupacion de posiciones de picking por zona (prefijo de la ubicacion), lo arma recalc.py
 const PALLET_UMBRAL=0.9;
+let MBQ={};   // sync_id -> Master Box Quantity de la hoja de volumetria (INFO MASTERBOX), lo arma recalc.py desde mbq.json
 let PALLET={};   // sync_id -> unidades por pallet (TIxHI bultos x master box), lo arma recalc.py
 let ZSKU={};   // sku -> zona de su ubicacion de picking
 let UBIC={};   // sku -> [capacidad cubica real de sus ubicaciones de Piso 1, n ubicaciones, n con dato real]
@@ -1575,7 +1644,7 @@ function rhRender(){
  $('#rhPublicar').onclick=rhPublicar;
  const cp=(k,btn)=>{const d=(window.__rhCopy||{})[k];if(!d)return;navigator.clipboard.writeText(d.map(r=>r.join('\t')).join('\n')).then(()=>{const t=btn.textContent;btn.textContent='Copiado';setTimeout(()=>btn.textContent=t,1200)})};
  $('#rhCopyDay').onclick=e=>cp('day',e.target);$('#rhCopyZone').onclick=e=>cp('zone',e.target);}
-document.querySelectorAll('.tabbtn').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tabbtn').forEach(x=>x.classList.toggle('on',x===b));['t1','t2','t3','t4','t5','t7','t8','t9'].forEach(id=>$('#'+id).style.display=id===b.dataset.t?'':'none');if(b.dataset.t==='t2')renderMM();if(b.dataset.t==='t3')renderRev();if(b.dataset.t==='t4')renderSim();if(b.dataset.t==='t5')renderInv();if(b.dataset.t==='t7')trvRender();if(b.dataset.t==='t8')renderRxm();if(b.dataset.t==='t9'){rhRender();rhLoadPub()}});
+document.querySelectorAll('.tabbtn').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tabbtn').forEach(x=>x.classList.toggle('on',x===b));['t1','t2','t3','t4','t5','t7','t8','t9'].forEach(id=>$('#'+id).style.display=id===b.dataset.t?'':'none');if(b.dataset.t==='t2')renderMM();if(b.dataset.t==='t3'){renderRev();renderBatch()}if(b.dataset.t==='t4')renderSim();if(b.dataset.t==='t5')renderInv();if(b.dataset.t==='t7')trvRender();if(b.dataset.t==='t8')renderRxm();if(b.dataset.t==='t9'){rhRender();rhLoadPub()}});
 // V L precargada (CSV Inventarios Rappi-ID · V L)
 try{
   const V=JSON.parse($('#vlbase').textContent);const map=new Map();
