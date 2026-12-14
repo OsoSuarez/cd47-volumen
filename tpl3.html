@@ -2880,7 +2880,9 @@ async function trvLeer(file){
   let rows;
   if(/\.csv$/i.test(file.name)){const txt=await file.text();const sep=(txt.split('\n')[0].match(/;/g)||[]).length>(txt.split('\n')[0].match(/,/g)||[]).length?';':',';
     rows=txt.split(/\r?\n/).filter(x=>x.trim()).map(l=>l.split(sep).map(c=>c.replace(/^"|"$/g,'')))}
-  else{await loadSheetJS();const wb=XLSX.read(await file.arrayBuffer(),{type:'array',cellDates:true});
+  else{await loadSheetJS();await new Promise(r=>setTimeout(r,30));
+    // El LECTOR PEDIDOS trae 6 hojas (~145 MB de XML con formulas). Solo se lee la primera y sin formulas: ~3x mas rapido y mucha menos memoria.
+    const wb=XLSX.read(await file.arrayBuffer(),{type:'array',cellDates:true,sheets:0,cellFormula:false,cellHTML:false,cellStyles:false});
     rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:true,defval:''})}
   const hi=rows.findIndex(r=>r.some(c=>/sync_?id/i.test(String(c))));if(hi<0)throw new Error('No encontré la columna sync_Id');
   const H=rows[hi].map(c=>String(c).trim().toLowerCase());
