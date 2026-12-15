@@ -488,7 +488,7 @@ table.cmp td.hi{color:var(--yellow2)}
       <label>Env/sem ≥ <input type="number" id="stTh" value="3" min="1" max="7" step="0.5" style="width:56px"></label>
       <select id="stFil"><option value="alerta">Alerta (seguido y &lt; 1 caja)</option><option value="ahorro">Ahorra líneas</option><option value="unbatch">Seguido y 1 batch por envío</option><option value="todos">Todos</option></select>
       <select id="stWh"><option value="all">Todas las tiendas</option></select>
-      <input type="search" id="stQ" placeholder="Buscar SKU o nombre…">
+      <input type="search" id="stQ" placeholder="Buscar SKU, producto o tienda…">
       <button class="btn y" id="stCopy">Copiar</button>
     </div>
     <div class="tbl" style="max-height:700px"><table id="stTbl"></table></div>
@@ -1412,6 +1412,7 @@ function stData(src){
   }
   return {per,tipo,D,d0,d1};
 }
+const TDA={3:'Monroe',4:'Humboldt',6:'Lavalle',7:'Baez',9:'Zufriategui',11:'Las Heras',14:'San Martín',18:'Mar del Plata',22:'San Juan',23:'Monserrat',24:'Forest',25:'Rivadavia',26:'Perón',27:'Centenera',38:'La Plata',41:'Lomas',42:'Vicente López',43:'Ramos Mejía',45:'Villa Lynch',46:'Córdoba',48:'Nordelta',49:'Beccar',50:'Morón',51:'Lanús',54:'Rosario',800:'Cerro de las Rosas',801:'Avellaneda',802:'San Nicolás',803:'Palermo',805:'Álvarez Thomas'},tdaN=w=>TDA[w]||'';
 function renderBatchST(){
   const T=$('#stTbl'),K=$('#stKpis'),N=$('#stNote');if(!T)return;
   const src=$('#stSrc').value;
@@ -1457,14 +1458,14 @@ function renderBatchST(){
     ['Ahorro en todas',nf.format(Math.round(rows.reduce((a,r)=>a+r.sv,0))),'líneas / sem si se aplica el MOQ sug en todas las combinaciones'],
   ].map(([l,v,s])=>`<div class="kpi"><div class="l">${l}</div><div class="v">${v}</div><div class="s">${s}</div></div>`).join('');
   const whs=[...new Set(rows.map(r=>r.w))].sort((a,b)=>a-b),selW=$('#stWh'),cw=selW.value;
-  selW.innerHTML='<option value="all">Todas las tiendas</option>'+whs.map(w=>`<option value="${w}">Tienda ${w}</option>`).join('');selW.value=whs.includes(+cw)?cw:'all';
+  selW.innerHTML='<option value="all">Todas las tiendas</option>'+whs.map(w=>`<option value="${w}">${w} · ${tdaN(w)||'Tienda'}</option>`).join('');selW.value=whs.includes(+cw)?cw:'all';
   const fil=$('#stFil').value,wf=selW.value,q=($('#stQ').value||'').trim().toLowerCase();
-  const list=rows.filter(r=>(fil==='todos'||(fil==='alerta'&&r.alerta)||(fil==='ahorro'&&r.sv>0)||(fil==='unbatch'&&r.seguido&&r.pUno>=.5))&&(wf==='all'||r.w==wf)&&(!q||String(r.s).includes(q)||r.name.toLowerCase().includes(q)))
+  const list=rows.filter(r=>(fil==='todos'||(fil==='alerta'&&r.alerta)||(fil==='ahorro'&&r.sv>0)||(fil==='unbatch'&&r.seguido&&r.pUno>=.5))&&(wf==='all'||r.w==wf)&&(!q||String(r.s).includes(q)||r.name.toLowerCase().includes(q)||tdaN(r.w).toLowerCase().includes(q)))
     .sort((a,b)=>(b.sv-a.sv)||(b.es-a.es)||(a.ue-b.ue));
   stRows=list;
   const pct=v=>isNaN(v)?'—':nf.format(Math.round(v*100))+'%',x1=v=>isNaN(v)?'—':nf1.format(v);
-  let h='<thead><tr><th class="l">SKU</th><th class="l">Producto</th><th>Tienda</th><th class="l">Temp.</th><th class="l">Tipo TR</th><th>Env sem</th><th>Ud env</th><th>Mín-Máx</th><th>Batch</th><th>x Batch</th><th>% 1 batch</th><th>MBQ</th><th class="l">Fte MBQ</th><th>% caja</th><th>MOQ sug</th><th>Env sem sug</th><th>Lín ahorro</th><th>Días env</th><th>Tdas SKU</th><th class="l">Dictamen</th></tr></thead><tbody>';
-  for(const r of list.slice(0,400))h+=`<tr><td class="l mono">${r.s}</td><td class="l nm" title="${esc(r.name)}">${esc(r.name)}</td><td>${r.w}</td><td class="tc">${tSt(r.temp)[1]} ${esc(r.temp)}</td><td class="l" style="font-size:11px">${esc(r.tipoTR||'—')}</td><td><b>${nf1.format(r.es)}</b></td><td><b>${nf1.format(r.ue)}</b></td><td>${f0(r.mn)}-${f0(r.mx)}</td><td>${f0(r.B)}</td><td>${x1(r.xB)}</td><td>${pct(r.pUno)}</td><td title="${r.dif?'V L '+r.ev+' · Aleph '+r.em:''}" style="${r.dif?'color:#ffd34d':''}">${f0(r.mb)}${r.dif?' ⚠':''}</td><td class="l">${r.fte}</td><td style="color:${r.pC<1?'#ffb37a':'inherit'}">${pct(r.pC)}</td><td><b>${r.sv>0?f0(r.sug):'—'}</b></td><td>${r.sv>0?nf1.format(r.esN):'—'}</td><td style="color:${r.sv>0?'#8be28b':'inherit'}">${r.sv>0?nf1.format(r.sv):'—'}</td><td>${x1(r.cov)}</td><td>${r.nTs||'—'}</td><td class="l" style="color:${r.alerta?'#ffd34d':'inherit'}">${r.dict}</td></tr>`;
+  let h='<thead><tr><th class="l">SKU</th><th class="l">Producto</th><th>Tda</th><th class="l">Nombre tda</th><th class="l">Temp.</th><th class="l">Tipo TR</th><th>Env sem</th><th>Ud env</th><th>Mín-Máx</th><th>Batch</th><th>x Batch</th><th>% 1 batch</th><th>MBQ</th><th class="l">Fte MBQ</th><th>% caja</th><th>MOQ sug</th><th>Env sem sug</th><th>Lín ahorro</th><th>Días env</th><th>Tdas SKU</th><th class="l">Dictamen</th></tr></thead><tbody>';
+  for(const r of list.slice(0,400))h+=`<tr><td class="l mono">${r.s}</td><td class="l nm" title="${esc(r.name)}">${esc(r.name)}</td><td>${r.w}</td><td class="l">${esc(tdaN(r.w))}</td><td class="tc">${tSt(r.temp)[1]} ${esc(r.temp)}</td><td class="l" style="font-size:11px">${esc(r.tipoTR||'—')}</td><td><b>${nf1.format(r.es)}</b></td><td><b>${nf1.format(r.ue)}</b></td><td>${f0(r.mn)}-${f0(r.mx)}</td><td>${f0(r.B)}</td><td>${x1(r.xB)}</td><td>${pct(r.pUno)}</td><td title="${r.dif?'V L '+r.ev+' · Aleph '+r.em:''}" style="${r.dif?'color:#ffd34d':''}">${f0(r.mb)}${r.dif?' ⚠':''}</td><td class="l">${r.fte}</td><td style="color:${r.pC<1?'#ffb37a':'inherit'}">${pct(r.pC)}</td><td><b>${r.sv>0?f0(r.sug):'—'}</b></td><td>${r.sv>0?nf1.format(r.esN):'—'}</td><td style="color:${r.sv>0?'#8be28b':'inherit'}">${r.sv>0?nf1.format(r.sv):'—'}</td><td>${x1(r.cov)}</td><td>${r.nTs||'—'}</td><td class="l" style="color:${r.alerta?'#ffd34d':'inherit'}">${r.dict}</td></tr>`;
   T.innerHTML=h+'</tbody>';
   const fd=d=>d?d.split('-').reverse().join('/'):'';
   N.textContent=(list.length>400?`Se muestran 400 de ${nf.format(list.length)}; Copiar lleva todas. `:'')+
@@ -1474,8 +1475,8 @@ $('#stSrc').onchange=$('#stTh').onchange=$('#stFil').onchange=$('#stWh').onchang
 let stQt;$('#stQ').oninput=()=>{clearTimeout(stQt);stQt=setTimeout(renderBatchST,150)};
 $('#bsCapA').addEventListener('change',()=>renderBatchST());$('#bsCapF').addEventListener('change',()=>renderBatchST());
 $('#stCopy').onclick=()=>{if(!stRows.length)return;const rn=v=>isNaN(v)?'':Math.round(v),d1=v=>isNaN(v)?'':nf1.format(v);
-  const L=['SKU\tProducto\tTienda\tTemp\tTipo TR\tEnv sem\tUd env\tUd mín\tUd máx\tBatch\tx Batch\t% 1 batch\tMBQ\tFte MBQ\t% caja\tMOQ sug\tEnv sem sug\tLín ahorro\tDías env\tTdas SKU\tDictamen'];
-  stRows.forEach(r=>L.push([r.s,r.name,r.w,r.temp,r.tipoTR,d1(r.es),d1(r.ue),rn(r.mn),rn(r.mx),rn(r.B),d1(r.xB),isNaN(r.pUno)?'':rn(r.pUno*100),rn(r.mb),r.fte,isNaN(r.pC)?'':rn(r.pC*100),r.sv>0?r.sug:'',r.sv>0?d1(r.esN):'',r.sv>0?d1(r.sv):'',d1(r.cov),r.nTs||'',r.dict].join('\t')));
+  const L=['SKU\tProducto\tTda\tNombre tda\tTemp\tTipo TR\tEnv sem\tUd env\tUd mín\tUd máx\tBatch\tx Batch\t% 1 batch\tMBQ\tFte MBQ\t% caja\tMOQ sug\tEnv sem sug\tLín ahorro\tDías env\tTdas SKU\tDictamen'];
+  stRows.forEach(r=>L.push([r.s,r.name,r.w,tdaN(r.w),r.temp,r.tipoTR,d1(r.es),d1(r.ue),rn(r.mn),rn(r.mx),rn(r.B),d1(r.xB),isNaN(r.pUno)?'':rn(r.pUno*100),rn(r.mb),r.fte,isNaN(r.pC)?'':rn(r.pC*100),r.sv>0?r.sug:'',r.sv>0?d1(r.esN):'',r.sv>0?d1(r.sv):'',d1(r.cov),r.nTs||'',r.dict].join('\t')));
   copy(L.join('\n'),'SKU × tienda copiado')};
 let mmProp=new Map();
 const AREAS=["SECOS", "REFRIGERADOS", "CONGELADOS", "QUIMICOS", "JAULA", "ALTA ROTACION SECOS"];
