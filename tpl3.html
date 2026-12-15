@@ -1416,7 +1416,8 @@ const TDA={3:'Monroe',4:'Humboldt',6:'Lavalle',7:'Baez',9:'Zufriategui',11:'Las 
 let stSo={k:null,d:1};
 const ST_COLS=[['s','SKU','n',r=>r.s],['name','Producto','t',r=>r.name],['w','Tda','n',r=>r.w],['tn','Nombre tda','t',r=>tdaN(r.w)],['temp','Temp.','t',r=>r.temp],['tipo','Tipo TR','t',r=>r.tipoTR],
  ['es','Env sem','n',r=>r.es],['ue','Ud env','n',r=>r.ue],['mm','Mín-Máx','n',r=>r.mx],['B','Batch','n',r=>r.B],['xB','x Batch','n',r=>r.xB],['pUno','% 1 batch','n',r=>r.pUno],['mb','MBQ','n',r=>r.mb],['fte','Fte MBQ','t',r=>r.fte],
- ['pC','% caja','n',r=>r.pC],['sug','MOQ sug','n',r=>r.sv>0?r.sug:NaN],['esN','Env sem sug','n',r=>r.sv>0?r.esN:NaN],['sv','Lín ahorro','n',r=>r.sv>0?r.sv:NaN],['cov','Días env','n',r=>r.cov],['nTs','Tdas SKU','n',r=>r.nTs||NaN],['dict','Dictamen','t',r=>r.dict]];
+ ['pC','% caja','n',r=>r.pC],['sug','MOQ sug','n',r=>r.sv>0?r.sug:NaN],['esN','Env sem sug','n',r=>r.sv>0?r.esN:NaN],['sv','Lín ahorro','n',r=>r.sv>0?r.sv:NaN],['cov','Días env','n',r=>r.cov],['nTs','Tdas SKU','n',r=>r.nTs||NaN],['dict','Dictamen','t',r=>r.dict],
+ ['la','Lín act','n',r=>r.es],['ls','Lín sug','n',r=>r.es-r.sv],['pr','% red','n',r=>r.es>0?r.sv/r.es:NaN]];
 function renderBatchST(){
   const T=$('#stTbl'),K=$('#stKpis'),N=$('#stNote');if(!T)return;
   const src=$('#stSrc').value;
@@ -1472,7 +1473,8 @@ function renderBatchST(){
   const pct=v=>isNaN(v)?'—':nf.format(Math.round(v*100))+'%',x1=v=>isNaN(v)?'—':nf1.format(v);
   const arS=k=>stSo.k===k?(stSo.d>0?' ▲':' ▼'):' <span style="opacity:.35">⇅</span>';
   let h='<thead><tr>'+ST_COLS.map(([k,l,t])=>`<th data-st="${k}" class="${t==='t'?'l':''}" title="Ordenar por ${l}">${l}${arS(k)}</th>`).join('')+'</tr></thead><tbody>';
-  for(const r of list.slice(0,400))h+=`<tr><td class="l mono">${r.s}</td><td class="l nm" title="${esc(r.name)}">${esc(r.name)}</td><td>${r.w}</td><td class="l">${esc(tdaN(r.w))}</td><td class="tc">${tSt(r.temp)[1]} ${esc(r.temp)}</td><td class="l" style="font-size:11px">${esc(r.tipoTR||'—')}</td><td><b>${nf1.format(r.es)}</b></td><td><b>${nf1.format(r.ue)}</b></td><td>${f0(r.mn)}-${f0(r.mx)}</td><td>${f0(r.B)}</td><td>${x1(r.xB)}</td><td>${pct(r.pUno)}</td><td title="${r.dif?'V L '+r.ev+' · Aleph '+r.em:''}" style="${r.dif?'color:#ffd34d':''}">${f0(r.mb)}${r.dif?' ⚠':''}</td><td class="l">${r.fte}</td><td style="color:${r.pC<1?'#ffb37a':'inherit'}">${pct(r.pC)}</td><td><b>${r.sv>0?f0(r.sug):'—'}</b></td><td>${r.sv>0?nf1.format(r.esN):'—'}</td><td style="color:${r.sv>0?'#8be28b':'inherit'}">${r.sv>0?nf1.format(r.sv):'—'}</td><td>${x1(r.cov)}</td><td>${r.nTs||'—'}</td><td class="l" style="color:${r.alerta?'#ffd34d':'inherit'}">${r.dict}</td></tr>`;
+  {const tA=list.reduce((x,r)=>x+r.es,0),tV=list.reduce((x,r)=>x+r.sv,0);h+=`<tr style="font-weight:700;background:rgba(255,211,77,.08)"><td class="l" colspan="${ST_COLS.length-3}">Total ${nf.format(list.length)} combinaciones</td><td>${nf.format(Math.round(tA))}</td><td>${nf.format(Math.round(tA-tV))}</td><td style="color:#8be28b">${tA>0?pct(tV/tA):'—'}</td></tr>`}
+  for(const r of list.slice(0,400))h+=`<tr><td class="l mono">${r.s}</td><td class="l nm" title="${esc(r.name)}">${esc(r.name)}</td><td>${r.w}</td><td class="l">${esc(tdaN(r.w))}</td><td class="tc">${tSt(r.temp)[1]} ${esc(r.temp)}</td><td class="l" style="font-size:11px">${esc(r.tipoTR||'—')}</td><td><b>${nf1.format(r.es)}</b></td><td><b>${nf1.format(r.ue)}</b></td><td>${f0(r.mn)}-${f0(r.mx)}</td><td>${f0(r.B)}</td><td>${x1(r.xB)}</td><td>${pct(r.pUno)}</td><td title="${r.dif?'V L '+r.ev+' · Aleph '+r.em:''}" style="${r.dif?'color:#ffd34d':''}">${f0(r.mb)}${r.dif?' ⚠':''}</td><td class="l">${r.fte}</td><td style="color:${r.pC<1?'#ffb37a':'inherit'}">${pct(r.pC)}</td><td><b>${r.sv>0?f0(r.sug):'—'}</b></td><td>${r.sv>0?nf1.format(r.esN):'—'}</td><td style="color:${r.sv>0?'#8be28b':'inherit'}">${r.sv>0?nf1.format(r.sv):'—'}</td><td>${x1(r.cov)}</td><td>${r.nTs||'—'}</td><td class="l" style="color:${r.alerta?'#ffd34d':'inherit'}">${r.dict}</td><td>${nf1.format(r.es)}</td><td>${nf1.format(r.es-r.sv)}</td><td style="color:${r.sv>0?'#8be28b':'inherit'}">${r.sv>0?pct(r.sv/r.es):'—'}</td></tr>`;
   T.innerHTML=h+'</tbody>';
   T.querySelectorAll('th[data-st]').forEach(th=>th.onclick=()=>{const k=th.dataset.st,t=ST_COLS.find(x=>x[0]===k)[2]==='t';if(stSo.k===k){if(stSo.d===(t?-1:1))stSo={k:null,d:1};else stSo.d*=-1}else stSo={k,d:t?1:-1};renderBatchST()});
   const fd=d=>d?d.split('-').reverse().join('/'):'';
@@ -1483,8 +1485,8 @@ $('#stSrc').onchange=$('#stTh').onchange=$('#stFil').onchange=$('#stWh').onchang
 let stQt;$('#stQ').oninput=()=>{clearTimeout(stQt);stQt=setTimeout(renderBatchST,150)};
 $('#bsCapA').addEventListener('change',()=>renderBatchST());$('#bsCapF').addEventListener('change',()=>renderBatchST());
 $('#stCopy').onclick=()=>{if(!stRows.length)return;const rn=v=>isNaN(v)?'':Math.round(v),d1=v=>isNaN(v)?'':nf1.format(v);
-  const L=['SKU\tProducto\tTda\tNombre tda\tTemp\tTipo TR\tEnv sem\tUd env\tUd mín\tUd máx\tBatch\tx Batch\t% 1 batch\tMBQ\tFte MBQ\t% caja\tMOQ sug\tEnv sem sug\tLín ahorro\tDías env\tTdas SKU\tDictamen'];
-  stRows.forEach(r=>L.push([r.s,r.name,r.w,tdaN(r.w),r.temp,r.tipoTR,d1(r.es),d1(r.ue),rn(r.mn),rn(r.mx),rn(r.B),d1(r.xB),isNaN(r.pUno)?'':rn(r.pUno*100),rn(r.mb),r.fte,isNaN(r.pC)?'':rn(r.pC*100),r.sv>0?r.sug:'',r.sv>0?d1(r.esN):'',r.sv>0?d1(r.sv):'',d1(r.cov),r.nTs||'',r.dict].join('\t')));
+  const L=['SKU\tProducto\tTda\tNombre tda\tTemp\tTipo TR\tEnv sem\tUd env\tUd mín\tUd máx\tBatch\tx Batch\t% 1 batch\tMBQ\tFte MBQ\t% caja\tMOQ sug\tEnv sem sug\tLín ahorro\tDías env\tTdas SKU\tDictamen\tLín act\tLín sug\t% red'];
+  stRows.forEach(r=>L.push([r.s,r.name,r.w,tdaN(r.w),r.temp,r.tipoTR,d1(r.es),d1(r.ue),rn(r.mn),rn(r.mx),rn(r.B),d1(r.xB),isNaN(r.pUno)?'':rn(r.pUno*100),rn(r.mb),r.fte,isNaN(r.pC)?'':rn(r.pC*100),r.sv>0?r.sug:'',r.sv>0?d1(r.esN):'',r.sv>0?d1(r.sv):'',d1(r.cov),r.nTs||'',r.dict,d1(r.es),d1(r.es-r.sv),r.es>0&&r.sv>0?rn(r.sv/r.es*100):''].join('\t')));
   copy(L.join('\n'),'SKU × tienda copiado')};
 let mmProp=new Map();
 const AREAS=["SECOS", "REFRIGERADOS", "CONGELADOS", "QUIMICOS", "JAULA", "ALTA ROTACION SECOS"];
