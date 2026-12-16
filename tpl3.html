@@ -1985,12 +1985,6 @@ function planRXM(C){
       if(pu>0&&it.temp!=='Refrigerado'&&it.temp!=='Congelado'){const r=mx/pu,k=r<1?1:Math.round(r);
        if(r>=PALLET_UMBRAL){const m2=Math.ceil(k*pu/u-1e-9)*u,tc=techo!=null?Math.floor(techo/u)*u:Infinity;
         if(m2<=mx||m2<=tc){mx=m2;it.pallet=k;it.pu=pu;regla+=' · '+k+' pallet'+(k>1?'s':'')+' ('+pu+' u)'}}}}
-     // TOPE FINAL (16/12, pedido de Nico), va despues de todos los factores y redondeos: PM hasta 10 pallets; resto 1 pallet, o 2 si la demanda del dia no entra en uno; sin dato de pallet: 7 dias de demanda
-     {const pu=+PALLET[String(it.s)]||0;let cap;
-      if(pu>0)cap=gk==='PM'?10*pu:(it.d[0]>pu?2*pu:pu);
-      else cap=Math.max(7*mean,it.d[0]);
-      cap=Math.max(2*u,Math.floor(cap/u+1e-9)*u);
-      if(mx>cap){mx=cap;clip=true;it.pallet=0;regla+=' · tope '+(pu>0?(cap/pu).toLocaleString('es-AR',{maximumFractionDigits:1})+' pallet(s)':'7 d de demanda')}}
      it.max=mx;it.regla=regla;it.dias=dias;it.clip=clip;it.cobUp=it.sinMM||mx>(it.maxV||0);
      let m7=Math.ceil(0.75*mx/u-1e-9)*u;if(m7>=mx)m7=mx-u;it.min70=Math.max(u,m7)}}
   const capT={secos:C.capS,frio:C.capF},capH={secos:Math.floor(C.capS*(1+tol)+1e-9),frio:Math.floor(C.capF*(1+tol)+1e-9)};
