@@ -462,7 +462,7 @@ table.cmp td.hi{color:var(--yellow2)}
     <div class="toolbar" style="margin-bottom:12px">
       <div class="ptitle" style="margin:0">Batch size o empaque para revisar</div><span class="spacer"></span>
       <input type="search" id="revQ" placeholder="Buscar SKU o nombre…">
-      <button class="btn y" id="revCopy">Copiar</button>
+      <button class="btn y" id="revCopy">Copiar</button><button class="btn y" id="revXls" title="Descarga lo que muestra la tabla (con búsqueda aplicada) en Excel">Excel</button>
     </div>
     <div class="tbl" style="max-height:700px"><table id="revTbl"></table></div>
     <div class="note" id="revNote"></div>
@@ -478,7 +478,7 @@ table.cmp td.hi{color:var(--yellow2)}
       <select id="stFil"><option value="alerta">Alerta (seguido y &lt; 1 caja)</option><option value="ahorro">Ahorra líneas</option><option value="unbatch">Seguido y 1 batch por envío</option><option value="menor">Batch &lt; MBQ</option><option value="sinmbq">Sin MBQ</option><option value="dif">MBQ V L ≠ Aleph</option><option value="todos">Todos</option></select>
       <select id="stWh"><option value="all">Todas las tiendas</option></select>
       <input type="search" id="stQ" placeholder="Buscar SKU, producto o tienda…">
-      <button class="btn y" id="stCopy">Copiar</button>
+      <button class="btn y" id="stCopy">Copiar</button><button class="btn y" id="stXls" title="Descarga lo que muestra la tabla (con filtros, búsqueda y orden aplicados) en Excel">Excel</button>
     </div>
     <div class="tbl" style="max-height:700px"><table id="stTbl"></table></div>
     <div class="note" id="stNote"></div>
@@ -1151,6 +1151,18 @@ function renderMat(K){
 function toast(t){const e=$('#toast');e.textContent=t;e.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display='none',2200)}
 async function copy(text,ok){try{await navigator.clipboard.writeText(text);toast(ok)}catch(e){const ta=document.createElement('textarea');ta.value=text;document.body.appendChild(ta);ta.select();let s=false;try{s=document.execCommand('copy')}catch(_){}ta.remove();toast(s?ok:'No se pudo copiar (el navegador lo bloqueó)')}}
 const dec=v=>String(Math.round(v*100)/100).replace('.',',');
+// Excel: H = encabezados, R = filas (números como número), pct = índices de columnas en % (valor 0–1)
+async function dlXlsx(nombre,hoja,H,R,pct){
+  try{await loadSheetJS()}catch(e){toast('No se pudo cargar Excel');return}
+  const ws=XLSX.utils.aoa_to_sheet([H,...R]);
+  if(pct&&pct.length)for(let i=1;i<=R.length;i++)for(const c of pct){const a=XLSX.utils.encode_cell({r:i,c});if(ws[a]&&ws[a].t==='n')ws[a].z='0%'}
+  ws['!cols']=H.map((h,c)=>({wch:Math.min(45,Math.max(String(h).length,...R.slice(0,500).map(r=>r[c]==null?0:String(r[c]).length))+2)}));
+  ws['!autofilter']={ref:XLSX.utils.encode_range({s:{r:0,c:0},e:{r:R.length,c:H.length-1}})};
+  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,hoja);
+  const d=new Date(),f=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  XLSX.writeFile(wb,`${nombre}_${f}.xlsx`);toast('Excel descargado')}
+const xId=v=>{const t=String(v??'').trim(),n=Number(t);return t!==''&&!isNaN(n)?n:t};
+const xN=(v,k)=>(v==null||v===''||isNaN(v))?null:(k==null?v:Math.round(v*10**k)/10**k);
 const copyMat=K=>()=>{if(!agg?.dates.length)return;const D=agg.dates;
   const L=[['SKU ID','SKU Name','Slot temperature','Batch Size',...D.map(d=>d.split('-').reverse().join('/')),'Total'].join('\t')];
   matRows[K].forEach(r=>L.push([r.s,r.name,r.tp,r.bt,...r.arr.map(dec),dec(r.tot)].join('\t')));
@@ -1429,6 +1441,10 @@ $('#stCopy').onclick=()=>{if(!stRows.length)return;const rn=v=>isNaN(v)?'':Math.
   const L=['SKU\tProducto\tTda\tNombre tda\tTemp\tTipo TR\tEnv sem\tUd env\tUd mín\tUd máx\tBatch\tx Batch\t% 1 batch\tMBQ\tFte MBQ\t% caja\tMOQ sug\tEnv sem sug\tLín ahorro\tDías env\tTdas SKU\tDictamen\tLín act\tLín sug\t% red'];
   stRows.forEach(r=>L.push([r.s,r.name,r.w,tdaN(r.w),r.temp,r.tipoTR,d1(r.es),d1(r.ue),rn(r.mn),rn(r.mx),rn(r.B),d1(r.xB),isNaN(r.pUno)?'':rn(r.pUno*100),rn(r.mb),r.fte,isNaN(r.pC)?'':rn(r.pC*100),r.sv>0?r.sug:'',r.sv>0?d1(r.esN):'',r.sv>0?d1(r.sv):'',d1(r.cov),r.nTs||'',r.dict,d1(r.es),d1(r.es-r.sv),r.es>0&&r.sv>0?rn(r.sv/r.es*100):''].join('\t')));
   copy(L.join('\n'),'SKU × tienda copiado')};
+$('#stXls').onclick=()=>{if(!stRows.length)return toast('No hay filas para descargar');
+  const H=['SKU','Producto','Tda','Nombre tda','Temp','Tipo TR','Env sem','Ud env','Ud mín','Ud máx','Batch','x Batch','% 1 batch','MBQ','Fte MBQ','% caja','MOQ sug','Env sem sug','Lín ahorro','Días env','Tdas SKU','Dictamen','Lín act','Lín sug','% red'];
+  const R=stRows.map(r=>[xId(r.s),r.name,xId(r.w),tdaN(r.w),r.temp,r.tipoTR,xN(r.es,1),xN(r.ue,1),xN(r.mn,0),xN(r.mx,0),xN(r.B,0),xN(r.xB,1),xN(r.pUno,3),xN(r.mb,0),r.fte,xN(r.pC,3),r.sv>0?xN(r.sug,0):null,r.sv>0?xN(r.esN,1):null,r.sv>0?xN(r.sv,1):null,xN(r.cov,1),r.nTs||null,r.dict,xN(r.es,1),xN(r.es-r.sv,1),r.es>0&&r.sv>0?xN(r.sv/r.es,3):null]);
+  dlXlsx('Mock_transferencia_SKUxTienda','Mock transferencia',H,R,[12,15,24])};
 let mmProp=new Map();
 const AREAS=["SECOS", "REFRIGERADOS", "CONGELADOS", "QUIMICOS", "JAULA", "ALTA ROTACION SECOS"];
 const GROUPS={"QMFC": {"area": "QUIMICOS", "flujo": "MFC", "skus": 995, "variants": "QMFC, qmfc"}, "FMFCCU1": {"area": "SECOS", "flujo": "MFC", "skus": 533, "variants": "FMFCCU1"}, "FMFCCU2": {"area": "SECOS", "flujo": "MFC", "skus": 475, "variants": "FMFCCU2"}, "REFMFC": {"area": "REFRIGERADOS", "flujo": "MFC", "skus": 430, "variants": "REFMFC, refmfc"}, "BEB1": {"area": "SECOS", "flujo": "FULLCASE", "skus": 390, "variants": "BEB1, beb1"}, "DES3": {"area": "SECOS", "flujo": "FULLCASE", "skus": 357, "variants": "DES3, des3"}, "FMFCBU": {"area": "SECOS", "flujo": "MFC", "skus": 352, "variants": "FMFCBU, fmfcbu"}, "BEB2": {"area": "SECOS", "flujo": "FULLCASE", "skus": 305, "variants": "BEB2, beb2"}, "FMFCAB": {"area": "SECOS", "flujo": "MFC", "skus": 304, "variants": "FMFCAB, fmfcab"}, "DES2": {"area": "SECOS", "flujo": "FULLCASE", "skus": 302, "variants": "DES2, des2"}, "CONMFC": {"area": "CONGELADOS", "flujo": "MFC", "skus": 253, "variants": "CONMFC, CONmfc, conmfc"}, "FMFCUP1": {"area": "SECOS", "flujo": "MFC", "skus": 191, "variants": "FMFCUP1"}, "FMFCUP2": {"area": "SECOS", "flujo": "MFC", "skus": 173, "variants": "FMFCUP2"}, "SNA": {"area": "SECOS", "flujo": "FULLCASE", "skus": 166, "variants": "SNA, sna"}, "FMFCAU": {"area": "SECOS", "flujo": "MFC", "skus": 164, "variants": "FMFCAU, fmfcau"}, "REF": {"area": "REFRIGERADOS", "flujo": "FULLCASE", "skus": 154, "variants": "REF, REf, ref"}, "CP2": {"area": "QUIMICOS", "flujo": "FULLCASE", "skus": 148, "variants": "CP2, cp2"}, "DES1": {"area": "SECOS", "flujo": "FULLCASE", "skus": 136, "variants": "DES1, des1"}, "CIG": {"area": "JAULA", "flujo": "MFC", "skus": 100, "variants": "CIG, cig"}, "CH1": {"area": "QUIMICOS", "flujo": "FULLCASE", "skus": 84, "variants": "CH1, ch1"}, "JAULAQ": {"area": "JAULA", "flujo": "MFC", "skus": 83, "variants": "JAULAQ, jaulaq"}, "CON": {"area": "CONGELADOS", "flujo": "FULLCASE", "skus": 79, "variants": "CON, con"}, "CP1": {"area": "QUIMICOS", "flujo": "FULLCASE", "skus": 65, "variants": "CP1, cp1"}, "CONSIG": {"area": "JAULA", "flujo": "MFC", "skus": 55, "variants": "CONSIG"}, "CH2": {"area": "QUIMICOS", "flujo": "FULLCASE", "skus": 52, "variants": "CH2, ch2"}, "MMFCL": {"area": "QUIMICOS", "flujo": "MFC", "skus": 46, "variants": "MMFCL, mmfcl"}, "MMFCP": {"area": "QUIMICOS", "flujo": "MFC", "skus": 42, "variants": "MMFCP, mmfcp"}, "PM": {"area": "ALTA ROTACION SECOS", "flujo": "FULLCASE", "skus": 41, "variants": "PM"}, "MAS2": {"area": "QUIMICOS", "flujo": "FULLCASE", "skus": 37, "variants": "MAS2, mas2"}, "MAS1": {"area": "QUIMICOS", "flujo": "FULLCASE", "skus": 30, "variants": "MAS1"}, "LP": {"area": "REFRIGERADOS", "flujo": "MFC", "skus": 28, "variants": "LP"}, "CLP": {"area": "CONGELADOS", "flujo": "MFC", "skus": 16, "variants": "CLP"}, "JAULAF": {"area": "JAULA", "flujo": "MFC", "skus": 16, "variants": "JAULAF, jaulaf"}, "TF": {"area": "REFRIGERADOS", "flujo": "MFC", "skus": 15, "variants": "TF"}, "FYV": {"area": "REFRIGERADOS", "flujo": "MFC", "skus": 5, "variants": "FYV"}, "SENSIBLES": {"area": "SECOS", "flujo": "FULLCASE", "skus": 5, "variants": "SENSIBLES, sensibles"}, "JAULA": {"area": "JAULA", "flujo": "MFC", "skus": 1, "variants": "JAULA"}, "CARBON": {"area": "QUIMICOS", "flujo": "FULLCASE", "skus": 1, "variants": "CARBON"}};
@@ -1547,6 +1563,10 @@ $('#cTope').onchange=()=>{capCfg.tope=$('#cTope').checked;guardarCap();aplicarTR
 
 $('#revQ').oninput=()=>renderRev();
 $('#revCopy').onclick=()=>{if(!revRows.length)return;const L=['SKU ID\tSKU Name\tGrupo\tTemp.\tBatch plan\tCant. empaque V L\tVolumen V L\tStock Min\tStock Max\tDemanda prom/día\tPico diario\tMotivo\tQué revisar'];revRows.forEach(r=>L.push([r.s,r.name,r.grp,r.temp,rn(r.pb),rn(r.ve),rn(r.vol),rn(r.min),rn(r.max),r.dem?dec(r.prom):'',r.dem?rn(r.pico):'',r.motivo,r.sug].join('\t')));copy(L.join('\n'),'Lista para revisar copiada')};
+$('#revXls').onclick=()=>{if(!revRows.length)return toast('No hay filas para descargar');
+  const H=['SKU ID','SKU Name','Grupo','Temp.','Batch plan','Cant. empaque V L','Volumen V L','Stock Min','Stock Max','Demanda prom/día','Pico diario','Motivo','Qué revisar'];
+  const R=revRows.map(r=>[xId(r.s),r.name,r.grp,r.temp,xN(r.pb,0),xN(r.ve,0),xN(r.vol,0),xN(r.min,0),xN(r.max,0),r.dem?xN(r.prom,2):null,r.dem?xN(r.pico,0):null,r.motivo,r.sug]);
+  dlXlsx('Revision_MasterData','Revisión masterdata',H,R)};
 $('#mmCopy').onclick=()=>{if(!mmRows.length)return;const L=['SKU ID\tSKU Name\tGrupo\tTemp.\tBatch\tCant. empaque\tMin actual\tMax actual\tDemanda prom/día\tPico diario\tHolgura\tDías sobre Max\tEstado\tPolítica\tMin propuesto\tMax propuesto\tMin = Max'];mmRows.forEach(r=>L.push([r.s,r.name,r.grp,r.temp,rn(r.batch),rn(r.emp),rn(r.min),rn(r.max),r.hasDem?dec(r.prom):'',r.hasDem?rn(r.pico):'',r.hasDem?rn(r.max-r.pico):'',r.hasDem?r.over:'',!r.hasDem?'Sin demanda':(r.pico>r.max?'Corto':'OK'),r.pol,rn(r.minP),rn(r.maxP),r.minEqMax?'Sí':''].join('\t')));copy(L.join('\n'),'Detalle Min/Máx copiado')};
 // ===== Reabastos históricos (RXX / RXM) =====
 const RH_KEY='cd47_rh_v1';
