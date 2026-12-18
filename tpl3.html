@@ -471,10 +471,9 @@ table.cmp td.hi{color:var(--yellow2)}
   <div class="panel">
     <div class="toolbar" style="margin-bottom:12px;row-gap:10px">
       <div class="ptitle" style="margin:0">Mock de transferencia · batch por SKU e impacto en sus tiendas</div><span class="spacer"></span>
-      <label>Tope días por envío · ambiente <input type="number" id="bsCapA" value="7" min="1" step="0.5" style="width:56px"></label>
-      <label>refrig. <input type="number" id="bsCapF" value="3" min="0.5" step="0.5" style="width:56px"></label>
-      <label>cong. <input type="number" id="bsCapC" value="3" min="0.5" step="0.5" style="width:56px"></label>
-      <label title="Batch sug por SKU: máximo % de las unidades del SKU que puede ir a tiendas que pasan el tope de días">% ud tope ≤ <input type="number" id="stTopP" value="25" min="0" max="100" step="5" style="width:56px"></label>
+      <label title="Tope de días de inventario que cubre un envío, en promedio de las tiendas del SKU ponderado por unidades">Tope días por envío (prom. SKU) · secos <input type="number" id="bsCapA" value="3" min="1" step="0.5" style="width:56px"></label>
+      <label>refrig. <input type="number" id="bsCapF" value="2" min="0.5" step="0.5" style="width:56px"></label>
+      <label>cong. <input type="number" id="bsCapC" value="2" min="0.5" step="0.5" style="width:56px"></label>
       <label>Fuente <select id="stSrc"><option value="tr">TR reales (Q_Ordered, últ. 28 días)</option><option value="plan">Plan F9 cargado</option></select></label>
       <label>Env/sem ≥ <input type="number" id="stTh" value="3" min="1" max="7" step="0.5" style="width:56px"></label>
       <select id="stFil"><option value="sub">Para subir batch</option><option value="alerta">Con tiendas en alerta (seguido y &lt; 1 caja)</option><option value="nosub">No subir</option><option value="todos">Todos</option></select>
@@ -1377,7 +1376,7 @@ function renderBatchST(){
   if(src==='tr'&&!trvListo){K.innerHTML='';T.innerHTML='<tr><td class="empty">Cargando TR reales…</td></tr>';N.textContent='';return}
   const X=stData(src);
   if(!X||!X.per.size){K.innerHTML='';T.innerHTML=`<tr><td class="empty">${src==='tr'?'No hay TR reales cargadas (solapa Revisión TR vs TR futura).':'Sin plan cargado.'}</td></tr>`;N.textContent='';return}
-  const {per,tipo,D}=X,th=Math.max(.5,+$('#stTh').value||3),capA=Math.max(.5,+$('#bsCapA').value||7),capF=Math.max(.5,+$('#bsCapF').value||3),capC=Math.max(.5,+(($('#bsCapC')||{}).value)||3);
+  const {per,tipo,D}=X,th=Math.max(.5,+$('#stTh').value||3),capA=Math.max(.5,+$('#bsCapA').value||3),capF=Math.max(.5,+$('#bsCapF').value||2),capC=Math.max(.5,+(($('#bsCapC')||{}).value)||2);
   const rows=[],porSku=new Map();
   for(const a of per.values()){
     const s=a.s,sk=skus.get(s)||{},info=mm&&mm.map.get(s)||{};
@@ -1404,18 +1403,18 @@ function renderBatchST(){
   }
   // ---- Batch por SKU: el batch es uno solo por SKU y aplica a todas sus tiendas ----
   // Se prueban multiplos del batch actual, de menor a mayor, y se elige el MENOR con el que mas de la mitad de
-  // las tiendas del SKU recibe menos envios, sin que mas del X% de sus unidades vaya a tiendas donde un envio
-  // cubra mas dias que el tope (para no sobrecargar inventario).
-  const topP=Math.min(100,Math.max(0,+(($('#stTopP')||{}).value)||25))/100,bySku=new Map();
+  // las tiendas del SKU recibe menos envios, sin que los dias que cubre un envio (promedio de sus tiendas
+  // ponderado por unidades) pasen el tope de su temperatura (regla elegida por OSO el 18/12: 3 secos, 2 refrig/cong).
+  const bySku=new Map();
   for(const r of rows){let g=bySku.get(r.s);if(!g){g=[];bySku.set(r.s,g)}g.push(r)}
   const SK=[];
   for(const [s,g] of bySku){const r0=g[0],B=r0.B,uT=g.reduce((x,r)=>x+r.U,0),la=g.reduce((x,r)=>x+r.es,0);
     let wU=0,wA=0;for(const r of g){const dd=r.U/D;if(dd>0){wU+=r.U;wA+=r.U*r.ue/dd}}
     const o={s,name:r0.name,temp:r0.temp,cap:r0.cap,B,g,tS:g.length,la,sv:0,dA:wU>0?wA/wU:NaN,nAl:g.filter(r=>r.alerta).length};
     if(B>0){let best=null,any=0;
-      for(let k=2;k<=40&&!best;k++){const c=B*k;let sv=0,over=0,uO=0,mej=0;
-        for(const r of g){const dd=r.U/D,nw=Math.min(r.n,Math.ceil(r.U/c-1e-9));sv+=r.n-nw;if(nw<r.n)mej++;if(c>r.ue&&dd>0&&c/dd>r.cap+1e-9){over++;uO+=r.U}}
-        const pU=uT>0?uO/uT:0;if(sv>any)any=sv;if(sv>0&&mej*2>g.length&&pU<=topP+1e-9)best={c,sv,over,pU,mej}}
+      for(let k=2;k<=40&&!best;k++){const c=B*k;let sv=0,over=0,uO=0,mej=0,wc=0,wu=0;
+        for(const r of g){const dd=r.U/D,nw=Math.min(r.n,Math.ceil(r.U/c-1e-9));sv+=r.n-nw;if(nw<r.n)mej++;if(dd>0){wc+=r.U*Math.max(c,r.ue)/dd;wu+=r.U}if(c>r.ue&&dd>0&&c/dd>r.cap+1e-9){over++;uO+=r.U}}
+        const pU=uT>0?uO/uT:0,dP=wu>0?wc/wu:Infinity;if(sv>any)any=sv;if(sv>0&&mej*2>g.length&&dP<=o.cap+1e-9)best={c,sv,over,pU,mej}}
       if(best){const c=best.c;let wS=0,mx=0,mxR=null;
         for(const r of g){const dd=r.U/D;r.nwS=Math.min(r.n,Math.ceil(r.U/c-1e-9))/D*6;r.cA=dd>0?r.ue/dd:NaN;r.cS=dd>0?Math.max(c,r.ue)/dd:NaN;r.mejW=r.nwS<r.es-1e-9;r.topW=c>r.ue&&r.cS>r.cap+1e-9;
           if(dd>0){wS+=r.U*r.cS;if(r.cS>mx){mx=r.cS;mxR=r}}}
@@ -1455,11 +1454,11 @@ function renderBatchST(){
   T.querySelectorAll('tr.stS').forEach(tr=>tr.onclick=()=>{const s=+tr.dataset.s;if(stOpen.has(s))stOpen.delete(s);else stOpen.add(s);renderBatchST()});
   const fd=d=>d?d.split('-').reverse().join('/'):'';
   N.textContent=(list.length>400?`Se muestran 400 de ${nf.format(list.length)}; Copiar lleva todos. `:'')+
-    `Fuente: ${src==='tr'?`TR reales (Q_Ordered) del ${fd(X.d0)} al ${fd(X.d1)}, ${D} días con archivo`:`plan F9 cargado, ${D} días`}. Una fila por SKU: el batch es uno solo y aplica a todas sus tiendas; clic en la fila para ver cada tienda. Bat sug = el menor múltiplo del batch actual con el que más de la mitad de las tiendas del SKU recibe menos envíos, sin que más del ${Math.round(topP*100)}% de sus unidades vaya a tiendas donde un envío cubra más que el tope (${capA} días ambiente, ${capF} refrigerado, ${capC} congelado). Tiendas mej = tiendas que reciben menos envíos / tiendas del SKU. Lín act = envíos por semana sumando sus tiendas (el CD despacha 6 días); Lín ah = las que ahorra el Bat sug. Días inv = días de demanda que cubre un envío, promedio de sus tiendas ponderado por unidades, hoy → con el Bat sug (naranja = pasa el tope). Días inv máx = la tienda más lenta del SKU, hoy → con el Bat sug. Tiendas tope = tiendas que pasan el tope. Orden por defecto: primero los SKUs cuyo Bat sug mejora a más tiendas y, a igualdad, más líneas ahorra.`;
+    `Fuente: ${src==='tr'?`TR reales (Q_Ordered) del ${fd(X.d0)} al ${fd(X.d1)}, ${D} días con archivo`:`plan F9 cargado, ${D} días`}. Una fila por SKU: el batch es uno solo y aplica a todas sus tiendas; clic en la fila para ver cada tienda. Bat sug = el menor múltiplo del batch actual con el que más de la mitad de las tiendas del SKU recibe menos envíos, sin que un envío cubra más días que el tope, en promedio de sus tiendas ponderado por unidades (${capA} días secos, ${capF} refrigerado, ${capC} congelado). Tiendas mej = tiendas que reciben menos envíos / tiendas del SKU. Lín act = envíos por semana sumando sus tiendas (el CD despacha 6 días); Lín ah = las que ahorra el Bat sug. Días inv = días de demanda que cubre un envío, promedio de sus tiendas ponderado por unidades, hoy → con el Bat sug (naranja = pasa el tope). Días inv máx = la tienda más lenta del SKU, hoy → con el Bat sug. Tiendas tope = tiendas que pasan el tope. Orden por defecto: primero los SKUs cuyo Bat sug mejora a más tiendas y, a igualdad, más líneas ahorra.`;
 }
 $('#stSrc').onchange=$('#stTh').onchange=$('#stFil').onchange=()=>renderBatchST();
 let stQt;$('#stQ').oninput=()=>{clearTimeout(stQt);stQt=setTimeout(renderBatchST,150)};
-['#bsCapA','#bsCapF','#bsCapC','#stTopP'].forEach(id=>$(id).addEventListener('change',()=>renderBatchST()));
+['#bsCapA','#bsCapF','#bsCapC'].forEach(id=>$(id).addEventListener('change',()=>renderBatchST()));
 const stLine=o=>{const u=o.sv>0;return [o.s,o.name,o.temp,o.B>0?o.B:null,u?o.bS:null,u?o.upB:null,u?o.mej+'/'+o.tS:'—/'+o.tS,o.la,u?o.sv:null,u&&o.la>0?o.sv/o.la:null,o.dA,u?o.dS:null,u?o.dMx:null,u?o.tTop+'/'+o.tS:null,o.dict]};
 const ST_H=['SKU','Producto','Temp','Batch act','Bat sug','% aum','Tiendas mej','Lín act','Lín ah','% red','Días inv hoy','Días inv sug','Días inv máx','Tiendas tope','Dictamen'];
 $('#stCopy').onclick=()=>{if(!stRows.length)return;const f=(v,i)=>v==null||(typeof v==='number'&&isNaN(v))?'':typeof v!=='number'?v:[5,9].includes(i)?Math.round(v*100):i<5?Math.round(v):nf1.format(v);
