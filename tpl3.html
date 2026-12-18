@@ -470,14 +470,14 @@ table.cmp td.hi{color:var(--yellow2)}
   <div class="kpis" id="stKpis" style="margin-top:16px"></div>
   <div class="panel">
     <div class="toolbar" style="margin-bottom:12px;row-gap:10px">
-      <div class="ptitle" style="margin:0">Mock de transferencia · batch por SKU e impacto en sus tiendas</div><span class="spacer"></span>
-      <label title="Tope de días de inventario que cubre un envío, en promedio de las tiendas del SKU ponderado por unidades">Tope días por envío (prom. SKU) · secos <input type="number" id="bsCapA" value="3" min="1" step="0.5" style="width:56px"></label>
+      <div class="ptitle" style="margin:0">Mock de transferencia MFC · MOQ sugerido por tienda</div><span class="spacer"></span>
+      <label title="Tope de días de inventario que puede cubrir un envío en la tienda">Tope días por envío · secos <input type="number" id="bsCapA" value="3" min="1" step="0.5" style="width:56px"></label>
       <label>refrig. <input type="number" id="bsCapF" value="2" min="0.5" step="0.5" style="width:56px"></label>
       <label>cong. <input type="number" id="bsCapC" value="2" min="0.5" step="0.5" style="width:56px"></label>
       <label>Fuente <select id="stSrc"><option value="tr">TR reales (Q_Ordered, últ. 28 días)</option><option value="plan">Plan F9 cargado</option></select></label>
       <label>Env/sem ≥ <input type="number" id="stTh" value="3" min="1" max="7" step="0.5" style="width:56px"></label>
-      <select id="stFil"><option value="sub">Para subir batch</option><option value="alerta">Con tiendas en alerta (seguido y &lt; 1 caja)</option><option value="nosub">No subir</option><option value="todos">Todos</option></select>
-      <input type="search" id="stQ" placeholder="Buscar SKU o producto…">
+      <select id="stFil"><option value="sub">Para subir MOQ</option><option value="alerta">En alerta (seguido y &lt; 1 caja)</option><option value="todos">Todas las MFC</option></select>
+      <input type="search" id="stQ" placeholder="Buscar SKU, producto o tienda…">
       <button class="btn y" id="stCopy">Copiar</button><button class="btn y" id="stXls" title="Descarga lo que muestra la tabla (con filtros, búsqueda y orden aplicados) en Excel">Excel</button>
     </div>
     <div class="tbl" style="max-height:700px"><table id="stTbl"></table></div>
@@ -1367,9 +1367,8 @@ function stData(src){
 }
 const TDA={3:'Monroe',4:'Humboldt',6:'Lavalle',7:'Baez',9:'Zufriategui',11:'Las Heras',14:'San Martín',18:'Mar del Plata',22:'San Juan',23:'Monserrat',24:'Forest',25:'Rivadavia',26:'Perón',27:'Centenera',38:'La Plata',41:'Lomas',42:'Vicente López',43:'Ramos Mejía',45:'Villa Lynch',46:'Córdoba',48:'Nordelta',49:'Beccar',50:'Morón',51:'Lanús',54:'Rosario',800:'Cerro de las Rosas',801:'Avellaneda',802:'San Nicolás',803:'Palermo',805:'Álvarez Thomas'},tdaN=w=>TDA[w]||'';
 let stSo={k:null,d:1},stOpen=new Set();
-const ST_COLS=[['s','SKU','n',g=>g.s],['name','Producto','t',g=>g.name],['temp','Temp.','t',g=>g.temp],['B','Batch act','n',g=>g.B],['bS','Bat sug','n',g=>g.sv>0?g.bS:NaN],['uB','% aum','n',g=>g.sv>0?g.upB:NaN],
- ['tM','Tiendas mej','n',g=>g.sv>0?g.mej:NaN],['la','Lín act','n',g=>g.la],['sv','Lín ah','n',g=>g.sv>0?g.sv:NaN],['pr','% red','n',g=>g.sv>0&&g.la>0?g.sv/g.la:NaN],
- ['dI','Días inv','n',g=>g.sv>0?g.dS:g.dA],['dM','Días inv máx','n',g=>g.sv>0?g.dMx:NaN],['tT','Tiendas tope','n',g=>g.sv>0?g.tTop:NaN],['dict','Dictamen','t',g=>g.dict],['pe','Peores tiendas','t',g=>g.sv>0?g.peor:'']];
+const ST_COLS=[['s','SKU','n',r=>r.s],['name','Producto','t',r=>r.name],['temp','Temp.','t',r=>r.temp],['fl','Flujo','t',r=>r.flujo],['tda','Tienda','t',r=>r.tda],['B','Batch act','n',r=>r.B],['sug','MOQ sug','n',r=>r.ok?r.sug:NaN],['uB','% aum','n',r=>r.ok?r.upB:NaN],
+ ['ue','Ud env','n',r=>r.ue],['es','Env sem hoy','n',r=>r.es],['esN','Env sem sug','n',r=>r.ok?r.esN:NaN],['sv','Lín ah','n',r=>r.ok?r.sv:NaN],['pr','% red','n',r=>r.ok&&r.es>0?r.sv/r.es:NaN],['cA','Días inv hoy','n',r=>r.cA],['cS','Días inv sug','n',r=>r.ok?r.cS:NaN]];
 function renderBatchST(){
   const T=$('#stTbl'),K=$('#stKpis'),N=$('#stNote');if(!T)return;
   const src=$('#stSrc').value;
@@ -1401,72 +1400,51 @@ function renderBatchST(){
     if(alerta)porSku.set(s,(porSku.get(s)||0)+1);
     rows.push(r);
   }
-  // ---- Batch por SKU: el batch es uno solo por SKU y aplica a todas sus tiendas ----
-  // Se prueban multiplos del batch actual, de menor a mayor, y se elige el MENOR con el que mas de la mitad de
-  // las tiendas del SKU recibe menos envios, sin que los dias que cubre un envio (promedio de sus tiendas
-  // ponderado por unidades) pasen el tope de su temperatura (regla elegida por OSO el 18/12: 3 secos, 2 refrig/cong).
-  const bySku=new Map();
-  for(const r of rows){let g=bySku.get(r.s);if(!g){g=[];bySku.set(r.s,g)}g.push(r)}
-  const SK=[];
-  for(const [s,g] of bySku){const r0=g[0],B=r0.B,uT=g.reduce((x,r)=>x+r.U,0),la=g.reduce((x,r)=>x+r.es,0);
-    let wU=0,wA=0;for(const r of g){const dd=r.U/D;if(dd>0){wU+=r.U;wA+=r.U*r.ue/dd}}
-    const o={s,name:r0.name,temp:r0.temp,cap:r0.cap,B,g,tS:g.length,la,sv:0,dA:wU>0?wA/wU:NaN,nAl:g.filter(r=>r.alerta).length};
-    if(B>0){let best=null,any=0;
-      for(let k=2;k<=40&&!best;k++){const c=B*k;let sv=0,over=0,uO=0,mej=0,wc=0,wu=0;
-        for(const r of g){const dd=r.U/D,nw=Math.min(r.n,Math.ceil(r.U/c-1e-9));sv+=r.n-nw;if(nw<r.n)mej++;if(dd>0){wc+=r.U*Math.max(c,r.ue)/dd;wu+=r.U}if(c>r.ue&&dd>0&&c/dd>r.cap+1e-9){over++;uO+=r.U}}
-        const pU=uT>0?uO/uT:0,dP=wu>0?wc/wu:Infinity;if(sv>any)any=sv;if(sv>0&&mej*2>g.length&&dP<=o.cap+1e-9)best={c,sv,over,pU,mej}}
-      if(best){const c=best.c;let wS=0,mx=0,mxR=null;
-        for(const r of g){const dd=r.U/D;r.nwS=Math.min(r.n,Math.ceil(r.U/c-1e-9))/D*6;r.cA=dd>0?r.ue/dd:NaN;r.cS=dd>0?Math.max(c,r.ue)/dd:NaN;r.mejW=r.nwS<r.es-1e-9;r.topW=c>r.ue&&r.cS>r.cap+1e-9;
-          if(dd>0){wS+=r.U*r.cS;if(r.cS>mx){mx=r.cS;mxR=r}}}
-        const pe=g.filter(r=>r.U>0).sort((a,b)=>b.cS-a.cS).slice(0,3).map(r=>`${tdaN(r.w)} (${f0(r.cS)})`).join(', ');
-        Object.assign(o,{peor:pe,bS:c,upB:c/B-1,sv:best.sv/D*6,mej:best.mej,tTop:best.over,pTop:best.pU,dS:wU>0?wS/wU:NaN,dMx:mx,mxR,dict:`Subir batch a ${f0(c)}`})}
-      else{for(const r of g){const dd=r.U/D;r.nwS=r.es;r.cA=dd>0?r.ue/dd:NaN;r.cS=NaN;r.mejW=false;r.topW=false}
-        o.dict=any>0?'No subir: no mejora a la mayoría sin pasar el tope':'No subir: no ahorra líneas'}}
-    else{for(const r of g){const dd=r.U/D;r.nwS=r.es;r.cA=dd>0?r.ue/dd:NaN;r.cS=NaN}o.dict='Sin batch en el plan'}
-    SK.push(o)}
+  // ---- Solo MFC: en full case el mock es redondeo a caja y no se toca (pedido de OSO 18/12) ----
+  // En MFC el mock puede ser distinto por tienda: una fila por SKU x tienda con el MOQ sugerido de esa tienda
+  // (el que mas envios ahorra sin que un envio cubra mas dias que el tope de su temperatura).
+  const flOf=r=>{const info=mm&&mm.map.get(r.s)||{},gk=String(info.grp||'').toUpperCase();return {grp:info.grp||'',fl:(GROUPS[gk]||{}).flujo||'—'}};
+  let nFC=0,nSD=0,lFC=0,lSD=0;const MF=[];
+  for(const r of rows){const f=flOf(r);r.grp=f.grp;r.flujo=f.fl;r.tda=tdaN(r.w);const dd=r.U/D;r.cA=dd>0?r.ue/dd:NaN;
+    r.ok=r.sv>0&&r.seguido;r.cS=r.ok?Math.max(r.sug,r.ue)/dd:NaN;r.upB=r.ok&&r.ue>0?Math.max(r.sug,r.ue)/r.ue-1:NaN;
+    if(r.flujo==='MFC')MF.push(r);else if(r.flujo==='FULLCASE'){nFC++;lFC+=r.es}else{nSD++;lSD+=r.es}}
   const fil=$('#stFil').value,q=($('#stQ').value||'').trim().toLowerCase();
-  const list=SK.filter(o=>(fil==='todos'||(fil==='sub'&&o.sv>0)||(fil==='alerta'&&o.nAl>0)||(fil==='nosub'&&o.B>0&&!(o.sv>0)))&&(!q||String(o.s).includes(q)||(o.name||'').toLowerCase().includes(q)))
-    .sort((a,b)=>((b.sv>0?b.mej:-1)-(a.sv>0?a.mej:-1))||(b.sv-a.sv)||(b.la-a.la)||(a.s-b.s));
+  const list=MF.filter(r=>(fil==='todos'||(fil==='sub'&&r.ok)||(fil==='alerta'&&r.alerta))&&(!q||String(r.s).includes(q)||(r.name||'').toLowerCase().includes(q)||r.tda.toLowerCase().includes(q)))
+    .sort((a,b)=>((b.ok?b.sv:-1)-(a.ok?a.sv:-1))||(b.es-a.es)||(a.s-b.s)||(a.w-b.w));
   if(stSo.k){const c=ST_COLS.find(x=>x[0]===stSo.k),f=c[3],tx=c[2]==='t',nv=v=>(v==null||v===''||(typeof v==='number'&&isNaN(v)));
     list.sort((a,b)=>{const x=f(a),y=f(b);if(nv(x)&&nv(y))return 0;if(nv(x))return 1;if(nv(y))return -1;return (tx?String(x).localeCompare(String(y),'es',{numeric:true}):x-y)*stSo.d})}
   stRows=list;
   const pct=v=>isNaN(v)?'—':nf.format(Math.round(v*100))+'%',x1=v=>isNaN(v)?'—':nf1.format(v);
-  const up=SK.filter(o=>o.sv>0),tL=SK.reduce((a,o)=>a+o.la,0),uL=up.reduce((a,o)=>a+o.la,0),uS=up.reduce((a,o)=>a+o.sv,0);
-  const pond=(L,k)=>{let u=0,v=0;for(const o of L)for(const r of o.g){const x=k==='a'?r.cA:r.cS;if(r.U>0&&!isNaN(x)){u+=r.U;v+=r.U*x}}return u>0?v/u:NaN};
+  const up=MF.filter(r=>r.ok),tL=rows.reduce((a,r)=>a+r.es,0),mL=MF.reduce((a,r)=>a+r.es,0),uL=up.reduce((a,r)=>a+r.es,0),uS=up.reduce((a,r)=>a+r.sv,0);
+  const pond=(L,k)=>{let u=0,v=0;for(const r of L){const x=k==='a'?r.cA:r.cS;if(r.U>0&&!isNaN(x)){u+=r.U;v+=r.U*x}}return u>0?v/u:NaN};
   K.innerHTML=[
-    ['Líneas / sem hoy',nf.format(Math.round(tL)),`${nf.format(SK.length)} SKUs en ${nf.format(new Set(rows.map(r=>r.w)).size)} tiendas`],
-    ['SKUs para subir batch',nf.format(up.length),`mejoran ${nf.format(up.reduce((a,o)=>a+o.mej,0))} de ${nf.format(up.reduce((a,o)=>a+o.tS,0))} combinaciones SKU × tienda`],
-    ['Líneas / sem a ahorrar',nf.format(Math.round(uS)),`${tL>0?pct(uS/tL):'—'} del total · ${uL>0?pct(uS/uL):'—'} de esos SKUs`],
-    ['Días inv por envío',`${x1(pond(up,'a'))} → ${x1(pond(up,'s'))}`,'promedio ponderado por unidades, SKUs para subir'],
+    ['Líneas / sem MFC hoy',nf.format(Math.round(mL)),`${tL>0?pct(mL/tL):'—'} de ${nf.format(Math.round(tL))} totales · ${nf.format(MF.length)} combinaciones`],
+    ['Tiendas × SKU para subir MOQ',nf.format(up.length),`en ${nf.format(new Set(up.map(r=>r.s)).size)} SKUs MFC`],
+    ['Líneas / sem a ahorrar',nf.format(Math.round(uS)),`${mL>0?pct(uS/mL):'—'} del MFC · ${uL>0?pct(uS/uL):'—'} de esas combinaciones`],
+    ['Días inv por envío',`${x1(pond(up,'a'))} → ${x1(pond(up,'s'))}`,'promedio ponderado por unidades, combinaciones para subir'],
   ].map(([l,v,s])=>`<div class="kpi"><div class="l">${l}</div><div class="v">${v}</div><div class="s">${s}</div></div>`).join('');
   const arS=k=>stSo.k===k?(stSo.d>0?' ▲':' ▼'):' <span style="opacity:.35">⇅</span>';
   let h='<thead><tr>'+ST_COLS.map(([k,l,t])=>`<th data-st="${k}" class="${t==='t'?'l':''}" title="Ordenar por ${l}">${l}${arS(k)}</th>`).join('')+'</tr></thead><tbody>';
-  {const lu=list.filter(o=>o.sv>0),tA=list.reduce((x,o)=>x+o.la,0),tV=lu.reduce((x,o)=>x+o.sv,0);
-   h+=`<tr style="font-weight:700;background:rgba(255,211,77,.08)"><td class="l" colspan="6">Total ${nf.format(list.length)} SKUs · ${nf.format(lu.length)} para subir batch</td><td>${nf.format(lu.reduce((a,o)=>a+o.mej,0))}/${nf.format(lu.reduce((a,o)=>a+o.tS,0))}</td><td>${nf.format(Math.round(tA))}</td><td style="color:#8be28b">${nf.format(Math.round(tV))}</td><td style="color:#8be28b">${tA>0?pct(tV/tA):'—'}</td><td title="Promedio ponderado por unidades: hoy → con el batch sug">${x1(pond(lu,'a'))} → ${x1(pond(lu,'s'))}</td><td></td><td>${nf.format(lu.reduce((a,o)=>a+o.tTop,0))}</td><td></td><td></td></tr>`}
-  const DC=ST_COLS.length;
-  for(const o of list.slice(0,400)){const u=o.sv>0,op=stOpen.has(o.s);
-    h+=`<tr class="stS" data-s="${o.s}" style="cursor:pointer" title="Clic para ver el detalle por tienda"><td class="l mono">${op?'▾':'▸'} ${o.s}</td><td class="l nm" title="${esc(o.name)}">${esc(o.name)}</td><td class="tc">${tSt(o.temp)[1]} ${esc(o.temp)}</td><td>${f0(o.B)}</td><td><b>${u?f0(o.bS):'—'}</b></td><td>${u?'+'+pct(o.upB):'—'}</td><td style="color:${u?'#8be28b':'inherit'}">${u?o.mej+'/'+o.tS:'—/'+o.tS}</td><td>${nf1.format(o.la)}</td><td style="color:${u?'#8be28b':'inherit'}">${u?nf1.format(o.sv):'—'}</td><td>${u&&o.la>0?pct(o.sv/o.la):'—'}</td><td style="color:${u&&o.dS>o.cap?'#ffb37a':'inherit'}" title="Días de demanda que cubre un envío, promedio de sus tiendas ponderado por unidades (tope ${o.cap})">${u?x1(o.dA)+' → '+x1(o.dS):x1(o.dA)}</td><td style="color:${u&&o.dMx>o.cap?'#ffb37a':'inherit'}" title="${u&&o.mxR?`La tienda más lenta: ${o.mxR.w} ${tdaN(o.mxR.w)}, hoy → con el Bat sug`:''}">${u&&o.mxR?x1(o.mxR.cA)+' → '+x1(o.dMx):'—'}</td><td title="${u?pct(o.pTop)+' de las unidades del SKU':''}">${u?o.tTop+'/'+o.tS:'—'}</td><td class="l" style="color:${u?'#8be28b':(o.dict.startsWith('No subir: no mejora')?'#ffb37a':'inherit')}">${esc(o.dict)}</td><td class="l" style="white-space:nowrap" title="Las 3 tiendas con más días de inventario por envío con el Bat sug">${u?esc(o.peor):'—'}</td></tr>`;
-    if(op){const gs=o.g.slice().sort((a,b)=>b.es-a.es);
-      let d=`<table style="width:100%;font-size:12px"><thead><tr><th class="l">Tienda</th><th>Env sem hoy</th><th>Env sem sug</th><th>Ud env</th><th>Días inv hoy</th><th>Días inv sug</th><th class="l">Efecto</th></tr></thead><tbody>`;
-      for(const r of gs)d+=`<tr><td class="l">${r.w} ${esc(tdaN(r.w))}</td><td>${nf1.format(r.es)}</td><td>${u?nf1.format(r.nwS):'—'}</td><td>${nf1.format(r.ue)}</td><td>${x1(r.cA)}</td><td style="color:${u&&r.cS>r.cap?'#ffb37a':'inherit'}">${u?x1(r.cS):'—'}</td><td class="l" style="color:${!u?'inherit':r.topW?'#ffb37a':r.mejW?'#8be28b':'inherit'}">${!u?'—':r.topW?'Pasa el tope de '+r.cap+' días':r.mejW?'Recibe menos envíos':'Sin cambio en envíos'}</td></tr>`;
-      h+=`<tr><td colspan="${DC}" style="background:rgba(255,255,255,.03);padding:6px 12px">${d}</tbody></table></td></tr>`}}
+  {const lo=list.filter(r=>r.ok),tA=list.reduce((x,r)=>x+r.es,0),tN=list.reduce((x,r)=>x+(r.ok?r.esN:r.es),0),tV=lo.reduce((x,r)=>x+r.sv,0);
+   h+=`<tr style="font-weight:700;background:rgba(255,211,77,.08)"><td class="l" colspan="9">Total ${nf.format(list.length)} combinaciones · ${nf.format(lo.length)} para subir MOQ</td><td>${nf1.format(tA)}</td><td>${nf1.format(tN)}</td><td style="color:#8be28b">${nf1.format(tV)}</td><td style="color:#8be28b">${tA>0?pct(tV/tA):'—'}</td><td>${x1(pond(lo,'a'))}</td><td>${x1(pond(lo,'s'))}</td></tr>`}
+  for(const r of list.slice(0,600)){const u=r.ok;
+    h+=`<tr><td class="l mono">${r.s}</td><td class="l nm" title="${esc(r.name)}">${esc(r.name)}</td><td class="tc">${tSt(r.temp)[1]} ${esc(r.temp)}</td><td class="tc" title="Grupo ${esc(r.grp)}">MFC</td><td class="l">${r.w} ${esc(r.tda)}</td><td>${f0(r.B)}</td><td><b>${u?f0(r.sug):'—'}</b></td><td>${u&&!isNaN(r.upB)?'+'+pct(r.upB):'—'}</td><td>${nf1.format(r.ue)}</td><td>${nf1.format(r.es)}</td><td>${u?nf1.format(r.esN):'—'}</td><td style="color:${u?'#8be28b':'inherit'}">${u?nf1.format(r.sv):'—'}</td><td>${u&&r.es>0?pct(r.sv/r.es):'—'}</td><td>${x1(r.cA)}</td><td>${u?x1(r.cS):'—'}</td></tr>`}
   T.innerHTML=h+'</tbody>';
   T.querySelectorAll('th[data-st]').forEach(th=>th.onclick=()=>{const k=th.dataset.st,t=ST_COLS.find(x=>x[0]===k)[2]==='t';if(stSo.k===k){if(stSo.d===(t?-1:1))stSo={k:null,d:1};else stSo.d*=-1}else stSo={k,d:t?1:-1};renderBatchST()});
-  T.querySelectorAll('tr.stS').forEach(tr=>tr.onclick=()=>{const s=+tr.dataset.s;if(stOpen.has(s))stOpen.delete(s);else stOpen.add(s);renderBatchST()});
   const fd=d=>d?d.split('-').reverse().join('/'):'';
-  N.textContent=(list.length>400?`Se muestran 400 de ${nf.format(list.length)}; Copiar lleva todos. `:'')+
-    `Fuente: ${src==='tr'?`TR reales (Q_Ordered) del ${fd(X.d0)} al ${fd(X.d1)}, ${D} días con archivo`:`plan F9 cargado, ${D} días`}. Una fila por SKU: el batch es uno solo y aplica a todas sus tiendas; clic en la fila para ver cada tienda. Bat sug = el menor múltiplo del batch actual con el que más de la mitad de las tiendas del SKU recibe menos envíos, sin que un envío cubra más días que el tope, en promedio de sus tiendas ponderado por unidades (${capA} días secos, ${capF} refrigerado, ${capC} congelado). Tiendas mej = tiendas que reciben menos envíos / tiendas del SKU. Lín act = envíos por semana sumando sus tiendas (el CD despacha 6 días); Lín ah = las que ahorra el Bat sug. Días inv = días de demanda que cubre un envío, promedio de sus tiendas ponderado por unidades, hoy → con el Bat sug (naranja = pasa el tope). Días inv máx = la tienda más lenta del SKU, hoy → con el Bat sug. Tiendas tope = tiendas que pasan el tope. Peores tiendas = las 3 tiendas con más días de inventario por envío con el Bat sug (entre paréntesis). Orden por defecto: primero los SKUs cuyo Bat sug mejora a más tiendas y, a igualdad, más líneas ahorra.`;
+  N.textContent=(list.length>600?`Se muestran 600 de ${nf.format(list.length)}; Copiar y Excel llevan todas. `:'')+
+    `Fuente: ${src==='tr'?`TR reales (Q_Ordered) del ${fd(X.d0)} al ${fd(X.d1)}, ${D} días con archivo`:`plan F9 cargado, ${D} días`}. Solo productos MFC (flujo según el grupo de la V L): en full case el mock es redondeo a caja y no se toca. Quedan afuera ${nf.format(nFC)} combinaciones full case (${nf.format(Math.round(lFC))} lín/sem) y ${nf.format(nSD)} sin grupo en la V L (${nf.format(Math.round(lSD))} lín/sem). Una fila por SKU × tienda: en MFC el mock puede ser distinto por tienda. MOQ sug = el mínimo de transferencia (múltiplo del batch, o del empaque si no hay batch) que más envíos ahorra en esa tienda sin que un envío cubra más días que el tope (${capA} días secos, ${capF} refrigerado, ${capC} congelado); si dos dan el mismo ahorro, el menor. Solo tiendas que reciben el SKU ${th} o más veces por semana. Ud env = unidades por envío hoy; % aum = cuánto sube lo que lleva cada envío con el MOQ sug. Env sem = envíos por semana (el CD despacha 6 días), hoy y con el MOQ sug; Lín ah = la diferencia. Días inv = días de demanda que cubre un envío, hoy y con el MOQ sug. Orden por defecto: más líneas ahorradas primero.`;
 }
 $('#stSrc').onchange=$('#stTh').onchange=$('#stFil').onchange=()=>renderBatchST();
 let stQt;$('#stQ').oninput=()=>{clearTimeout(stQt);stQt=setTimeout(renderBatchST,150)};
 ['#bsCapA','#bsCapF','#bsCapC'].forEach(id=>$(id).addEventListener('change',()=>renderBatchST()));
-const stLine=o=>{const u=o.sv>0;return [o.s,o.name,o.temp,o.B>0?o.B:null,u?o.bS:null,u?o.upB:null,u?o.mej+'/'+o.tS:'—/'+o.tS,o.la,u?o.sv:null,u&&o.la>0?o.sv/o.la:null,o.dA,u?o.dS:null,u?o.dMx:null,u?o.tTop+'/'+o.tS:null,o.dict,u?o.peor:'']};
-const ST_H=['SKU','Producto','Temp','Batch act','Bat sug','% aum','Tiendas mej','Lín act','Lín ah','% red','Días inv hoy','Días inv sug','Días inv máx','Tiendas tope','Dictamen','Peores tiendas'];
-$('#stCopy').onclick=()=>{if(!stRows.length)return;const f=(v,i)=>v==null||(typeof v==='number'&&isNaN(v))?'':typeof v!=='number'?v:[5,9].includes(i)?Math.round(v*100):i<5?Math.round(v):nf1.format(v);
-  copy([ST_H.join('\t'),...stRows.map(o=>stLine(o).map(f).join('\t'))].join('\n'),'Batch por SKU copiado')};
+const stLine=r=>{const u=r.ok;return [r.s,r.name,r.temp,'MFC',r.w+' '+r.tda,r.B>0?r.B:null,u?r.sug:null,u?r.upB:null,r.ue,r.es,u?r.esN:null,u?r.sv:null,u&&r.es>0?r.sv/r.es:null,r.cA,u?r.cS:null]};
+const ST_H=['SKU','Producto','Temp','Flujo','Tienda','Batch act','MOQ sug','% aum','Ud env','Env sem hoy','Env sem sug','Lín ah','% red','Días inv hoy','Días inv sug'];
+$('#stCopy').onclick=()=>{if(!stRows.length)return;const f=(v,i)=>v==null||(typeof v==='number'&&isNaN(v))?'':typeof v!=='number'?v:[7,12].includes(i)?Math.round(v*100):[0,5,6].includes(i)?Math.round(v):nf1.format(v);
+  copy([ST_H.join('\t'),...stRows.map(o=>stLine(o).map(f).join('\t'))].join('\n'),'Mock MFC por tienda copiado')};
 $('#stXls').onclick=()=>{if(!stRows.length)return toast('No hay filas para descargar');
-  const R=stRows.map(o=>stLine(o).map((v,i)=>i===0?xId(v):typeof v==='number'?xN(v,[5,9].includes(i)?3:1):v));
-  dlXlsx('Mock_transferencia_batch_SKU','Batch por SKU',ST_H,R,[5,9])};
+  const R=stRows.map(o=>stLine(o).map((v,i)=>i===0?xId(v):typeof v==='number'?xN(v,[7,12].includes(i)?3:1):v));
+  dlXlsx('Mock_transferencia_MFC_tienda','MOQ MFC por tienda',ST_H,R,[7,12])};
 let mmProp=new Map();
 const AREAS=["SECOS", "REFRIGERADOS", "CONGELADOS", "QUIMICOS", "JAULA", "ALTA ROTACION SECOS"];
 const GROUPS={"QMFC": {"area": "QUIMICOS", "flujo": "MFC", "skus": 995, "variants": "QMFC, qmfc"}, "FMFCCU1": {"area": "SECOS", "flujo": "MFC", "skus": 533, "variants": "FMFCCU1"}, "FMFCCU2": {"area": "SECOS", "flujo": "MFC", "skus": 475, "variants": "FMFCCU2"}, "REFMFC": {"area": "REFRIGERADOS", "flujo": "MFC", "skus": 430, "variants": "REFMFC, refmfc"}, "BEB1": {"area": "SECOS", "flujo": "FULLCASE", "skus": 390, "variants": "BEB1, beb1"}, "DES3": {"area": "SECOS", "flujo": "FULLCASE", "skus": 357, "variants": "DES3, des3"}, "FMFCBU": {"area": "SECOS", "flujo": "MFC", "skus": 352, "variants": "FMFCBU, fmfcbu"}, "BEB2": {"area": "SECOS", "flujo": "FULLCASE", "skus": 305, "variants": "BEB2, beb2"}, "FMFCAB": {"area": "SECOS", "flujo": "MFC", "skus": 304, "variants": "FMFCAB, fmfcab"}, "DES2": {"area": "SECOS", "flujo": "FULLCASE", "skus": 302, "variants": "DES2, des2"}, "CONMFC": {"area": "CONGELADOS", "flujo": "MFC", "skus": 253, "variants": "CONMFC, CONmfc, conmfc"}, "FMFCUP1": {"area": "SECOS", "flujo": "MFC", "skus": 191, "variants": "FMFCUP1"}, "FMFCUP2": {"area": "SECOS", "flujo": "MFC", "skus": 173, "variants": "FMFCUP2"}, "SNA": {"area": "SECOS", "flujo": "FULLCASE", "skus": 166, "variants": "SNA, sna"}, "FMFCAU": {"area": "SECOS", "flujo": "MFC", "skus": 164, "variants": "FMFCAU, fmfcau"}, "REF": {"area": "REFRIGERADOS", "flujo": "FULLCASE", "skus": 154, "variants": "REF, REf, ref"}, "CP2": {"area": "QUIMICOS", "flujo": "FULLCASE", "skus": 148, "variants": "CP2, cp2"}, "DES1": {"area": "SECOS", "flujo": "FULLCASE", "skus": 136, "variants": "DES1, des1"}, "CIG": {"area": "JAULA", "flujo": "MFC", "skus": 100, "variants": "CIG, cig"}, "CH1": {"area": "QUIMICOS", "flujo": "FULLCASE", "skus": 84, "variants": "CH1, ch1"}, "JAULAQ": {"area": "JAULA", "flujo": "MFC", "skus": 83, "variants": "JAULAQ, jaulaq"}, "CON": {"area": "CONGELADOS", "flujo": "FULLCASE", "skus": 79, "variants": "CON, con"}, "CP1": {"area": "QUIMICOS", "flujo": "FULLCASE", "skus": 65, "variants": "CP1, cp1"}, "CONSIG": {"area": "JAULA", "flujo": "MFC", "skus": 55, "variants": "CONSIG"}, "CH2": {"area": "QUIMICOS", "flujo": "FULLCASE", "skus": 52, "variants": "CH2, ch2"}, "MMFCL": {"area": "QUIMICOS", "flujo": "MFC", "skus": 46, "variants": "MMFCL, mmfcl"}, "MMFCP": {"area": "QUIMICOS", "flujo": "MFC", "skus": 42, "variants": "MMFCP, mmfcp"}, "PM": {"area": "ALTA ROTACION SECOS", "flujo": "FULLCASE", "skus": 41, "variants": "PM"}, "MAS2": {"area": "QUIMICOS", "flujo": "FULLCASE", "skus": 37, "variants": "MAS2, mas2"}, "MAS1": {"area": "QUIMICOS", "flujo": "FULLCASE", "skus": 30, "variants": "MAS1"}, "LP": {"area": "REFRIGERADOS", "flujo": "MFC", "skus": 28, "variants": "LP"}, "CLP": {"area": "CONGELADOS", "flujo": "MFC", "skus": 16, "variants": "CLP"}, "JAULAF": {"area": "JAULA", "flujo": "MFC", "skus": 16, "variants": "JAULAF, jaulaf"}, "TF": {"area": "REFRIGERADOS", "flujo": "MFC", "skus": 15, "variants": "TF"}, "FYV": {"area": "REFRIGERADOS", "flujo": "MFC", "skus": 5, "variants": "FYV"}, "SENSIBLES": {"area": "SECOS", "flujo": "FULLCASE", "skus": 5, "variants": "SENSIBLES, sensibles"}, "JAULA": {"area": "JAULA", "flujo": "MFC", "skus": 1, "variants": "JAULA"}, "CARBON": {"area": "QUIMICOS", "flujo": "FULLCASE", "skus": 1, "variants": "CARBON"}};
