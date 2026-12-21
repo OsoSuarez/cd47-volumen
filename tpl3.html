@@ -1437,7 +1437,9 @@ function renderMfcFc(){
   const B=X.rows.filter(r=>!r.mfc&&r.mb>1&&r.L>=8).map(r=>{const c1=r.ps>=sub-1e-9,c2=r.dc>=dmin-1e-9,ok=c1||c2;return {...r,cand:ok,mot:ok?(c1?`${Math.round(r.ps*100)}% de las líneas piden menos de 1 caja`:'')+(c1&&c2?' · ':'')+(c2?`1 caja dura ${nf1.format(r.dc)} d en la tienda`:''):''}}).sort((a,b)=>(b.cand-a.cand)||b.L-a.L);
   mfRows={A,B};
   const cA=A.filter(r=>r.cand),cB=B.filter(r=>r.cand),sum=(L,f)=>L.reduce((a,r)=>a+f(r),0);
-  KA.innerHTML=[['MFC → full case',nf.format(cA.length),`de ${nf.format(A.length)} SKUs MFC · ${nf.format(Math.round(sum(cA,r=>r.semL)))} líneas/sem`,'#ffd34d'],
+  const bk=new Array(10).fill(0);for(const r of A)bk[Math.min(9,Math.floor(r.pc*10+1e-9))]++;
+  const chipsA='<div style="display:flex;flex-wrap:wrap;gap:3px 8px;margin-top:6px;font-size:11px;line-height:1.35">'+bk.map((n,i)=>[i,n]).reverse().map(([i,n])=>`<span style="white-space:nowrap;${n?'':'opacity:.4'}">${i*10}–${i*10+10}%: <b>${nf.format(n)}</b></span>`).join('')+'</div>';
+  KA.innerHTML=[['MFC → full case',nf.format(A.length),`SKUs MFC con % de líneas ≥ caja · con tus umbrales califican ${nf.format(cA.length)} (${nf.format(Math.round(sum(cA,r=>r.semL)))} líneas/sem)`+chipsA,'#ffd34d'],
     ['Full case → MFC',nf.format(cB.length),`de ${nf.format(B.length)} SKUs full case · ${nf.format(Math.round(sum(cB,r=>r.semL)))} líneas/sem`,'#ffd34d'],
     ['Ventana',`${X.D} días`,'TR reales; sin frío, jaula, PM, cigarrillos ni carbón','#9fe0a8']].map(([l,v,s,c])=>`<div class="kpi"><div class="l">${l}</div><div class="v" style="color:${c}">${v}</div><div class="s">${s}</div></div>`).join('');
   const th='<thead><tr><th class="l">SKU</th><th class="l">Producto</th><th class="l">Grupo</th><th class="l">Flujo hoy</th><th>Caja</th><th>Tdas</th><th>Líneas</th><th>Un/lín</th><th>% ≥caja</th><th>% &lt;caja</th><th>Días caja</th><th class="l">Sugerencia</th><th class="l">Motivo</th></tr></thead><tbody>';
