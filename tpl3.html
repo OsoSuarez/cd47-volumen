@@ -693,6 +693,13 @@ table.cmp td.hi{color:var(--yellow2)}
     </div>
     <div class="note" id="trvNota"></div>
   </div>
+  <div class="panel" id="trvHP">
+    <div class="toolbar" style="margin-bottom:10px">
+      <div class="ptitle" style="margin:0">Historial por SKU</div><span class="spacer"></span>
+      <input type="search" id="trvH" placeholder="SKU ID o nombre…" style="min-width:240px">
+    </div>
+    <div id="trvHBox"><div class="note">Escribí un SKU ID o parte del nombre y ves, día por día, qué decía el plan y qué se pidió realmente.</div></div>
+  </div>
   <div class="kpis" id="trvKpis"></div>
   <div class="panel">
     <div class="ptitle">Evolución por día</div>
@@ -3095,6 +3102,56 @@ $('#trvPublicar').onclick=async()=>{
   b.disabled=false;b.textContent=t0;
 };
 $('#trvBorrar').onclick=async()=>{if(!trvSel||!trv.tr[trvSel])return;trv.borrados=trv.borrados||{};trv.borrados[trvSel]=Date.now();delete trv.tr[trvSel];trvSel=null;await trvGuardar();try{aplicarTRHoy()}catch(e){console.warn('trvHoy',e)}trvRender();toast('Día borrado')};
+// ---------- Historial por SKU (plan vs pedido real, todos los dias cargados) ----------
+var trvHS=null,trvHDia=null;
+function trvHSkus(q){
+  q=(q||'').trim().toLowerCase();if(!q)return [];
+  if(/^\d+$/.test(q))return [+q];
+  const o=new Set();
+  for(const k of Object.keys(trv.names))if((trv.names[k]||'').toLowerCase().includes(q))o.add(+k);
+  for(const [k,v] of skus)if(((v&&v.name)||'').toLowerCase().includes(q))o.add(+k);
+  return [...o].slice(0,12);
+}
+function trvHNom(x){return trv.names[x]||(skus.get(x)&&skus.get(x).name)||('SKU '+x)}
+const trvFR=(a,b)=>b>0?(()=>{const v=a/b*100,c=v>=98?'#9fe0a8':v>=90?'#ffd34d':'#ff9d97';return `<span style="color:${c}">${nf1.format(v)}%</span>`})():'—';
+function trvHist(){
+  const box=$('#trvHBox');if(!box)return;
+  const q=$('#trvH').value;
+  if(!q.trim()){box.innerHTML='<div class="note">Escribí un SKU ID o parte del nombre y ves, día por día, qué decía el plan y qué se pidió realmente.</div>';return}
+  const c=trvHSkus(q);
+  if(!c.length){box.innerHTML='<div class="note">No encontré ese SKU en los planes ni en las TR cargadas.</div>';return}
+  if(!c.includes(trvHS))trvHS=c.length===1?c[0]:null;
+  let chips='';
+  if(c.length>1)chips='<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px">'+c.map(x=>`<button class="btn${x===trvHS?' y':''}" data-hs="${x}">${x} · ${esc(trvHNom(x))}</button>`).join('')+'</div>';
+  if(trvHS==null){box.innerHTML=chips+'<div class="note">Hay varios productos con ese texto: elegí uno.</div>';return}
+  const sk=trvHS,dias=[...new Set([...Object.keys(trv.tr),...Object.keys(trv.plan)])].sort().reverse();
+  let nReal=0,nCon=0,uPed=0,uPl=0,uPk=0,uDl=0,uFR=0,nFR=0,h='',cargados=0;
+  for(const d of dias){
+    const T=trv.tr[d],pl=trvPlanes(d),ref=pl.length?pl.at(-1):null,P=ref?trv.plan[d][ref]:null;
+    let pt=0,pu=0;if(P)for(let i=0;i<P.length;i+=3)if(+P[i+1]===sk&&P[i+2]>0){pt++;pu+=P[i+2]}
+    let rt=0,o=0,pk=0,dl=0,hp=false;if(T){cargados++;{let so=0,sp=0;for(let i=0;i<T.rows.length;i+=5){so+=T.rows[i+2];sp+=T.rows[i+3]}hp=so>0&&sp/so>=.5}for(let i=0;i<T.rows.length;i+=5)if(+T.rows[i+1]===sk){if(T.rows[i+2]>0)rt++;o+=T.rows[i+2];pk+=T.rows[i+3];dl+=T.rows[i+4]}}
+    uPl+=pu;if(T){nReal++;if(rt>0)nCon++;uPed+=o;if(hp){uPk+=pk;uDl+=dl;uFR+=o;nFR++}}
+    let est='<span style="color:#7f8994">—</span>';
+    if(T&&P){est=rt>0&&pt>0?'<span style="color:#9fe0a8">Pedido</span>':rt>0?'<span style="color:#ffd34d">Sin plan</span>':pt>0?'<span style="color:#ff9d97">Plan, no se pidió</span>':'<span style="color:#7f8994">Ni plan ni pedido</span>'}
+    else if(T)est=rt>0?'<span style="color:#9fe0a8">Pedido</span> <small style="color:#7f8994">(sin plan guardado)</small>':'<span style="color:#7f8994">No se pidió</span>';
+    else if(P)est=pt>0?'<span style="color:#8ec5ff">Plan, falta TR real</span>':'<span style="color:#7f8994">Sin plan</span>';
+    h+=`<tr data-d="${d}" style="cursor:pointer${d===(trvHDia||trvSel)?';background:#232830':''}"><td class="l">${fmtD(d,true)}</td><td>${P?nf.format(pt):'—'}</td><td>${P?nf.format(Math.round(pu)):'—'}</td><td>${T?nf.format(rt):'—'}</td><td>${T?nf.format(Math.round(o)):'—'}</td><td>${T?nf.format(Math.round(pk)):'—'}</td><td>${T?nf.format(Math.round(dl)):'—'}</td><td>${T&&hp?trvFR(pk,o):'—'}</td><td>${T&&hp?trvFR(dl,o):'—'}</td><td class="l">${est}</td></tr>`;
+  }
+  const dd=trvHDia&&trv.tr[trvHDia]?trvHDia:(trv.tr[trvSel]?trvSel:Object.keys(trv.tr).sort().at(-1));
+  let det='';
+  if(dd){
+    const m=new Map(),R=trv.tr[dd]&&trv.tr[dd].rows||[],pl=trvPlanes(dd),P=pl.length?trv.plan[dd][pl.at(-1)]:null;
+    if(P)for(let i=0;i<P.length;i+=3)if(+P[i+1]===sk&&P[i+2]>0){const a=m.get(P[i])||{pl:0,o:0,p:0,d:0};a.pl+=P[i+2];m.set(P[i],a)}
+    for(let i=0;i<R.length;i+=5)if(+R[i+1]===sk){const a=m.get(R[i])||{pl:0,o:0,p:0,d:0};a.o+=R[i+2];a.p+=R[i+3];a.d+=R[i+4];m.set(R[i],a)}
+    let so=0,sp=0;for(let i=0;i<R.length;i+=5){so+=R[i+2];sp+=R[i+3]}const hpd=so>0&&sp/so>=.5;const L=[...m.entries()].sort((a,b)=>(b[1].o+b[1].pl)-(a[1].o+a[1].pl));
+    det=`<div class="ptitle" style="margin:14px 0 6px">Tiendas · ${fmtD(dd,true)}</div>`+(L.length?`<div class="tbl" style="max-height:300px"><table><thead><tr><th class="l">Tienda</th><th><span class="trvP">PLAN</span>Un</th><th><span class="trvE">EXCEL</span>Pedido</th><th><span class="trvE">EXCEL</span>Pickeado</th><th><span class="trvE">EXCEL</span>Entreg.</th><th>FR pick</th><th>FR entr</th></tr></thead><tbody>${L.map(([w,a])=>`<tr><td class="l">Tienda ${w}</td><td>${nf.format(Math.round(a.pl))}</td><td>${nf.format(Math.round(a.o))}</td><td>${nf.format(Math.round(a.p))}</td><td>${nf.format(Math.round(a.d))}</td><td>${hpd?trvFR(a.p,a.o):'—'}</td><td>${hpd?trvFR(a.d,a.o):'—'}</td></tr>`).join('')}</tbody></table></div>`:'<div class="note">Ese día no hay plan ni TR real para este SKU en ninguna tienda.</div>');
+  }
+  const res=nReal?`Se pidió realmente en <b>${nCon}</b> de <b>${nReal}</b> días con TR cargada · ${nf.format(Math.round(uPed))} un pedidas en total (plan: ${nf.format(Math.round(uPl))} un). ${nFR?`Fill rate real (${nFR} días con pickeado/entregado cargado): pickeado ${trvFR(uPk,uFR)} · entregado ${trvFR(uDl,uFR)}.`:'Fill rate real: los Excel cargados son fotos de pedidos para pickear (casi nada pickeado), por eso sale —. Hace falta el Detalle de TRs ya cerrado, con Q_Picked y Q_Delivered.'}`:'No hay TR reales cargadas todavía.';
+  box.innerHTML=chips+`<div style="margin-bottom:8px"><b class="mono">${sk}</b> · ${esc(trvHNom(sk))}<br><span class="note">${res} Clic en un día para ver el detalle por tienda.</span></div>
+    <div class="tbl" style="max-height:380px"><table><thead><tr><th class="l">Día</th><th><span class="trvP">PLAN</span>Tiend</th><th><span class="trvP">PLAN</span>Un</th><th><span class="trvE">EXCEL</span>Tiend</th><th><span class="trvE">EXCEL</span>Pedido</th><th><span class="trvE">EXCEL</span>Pickeado</th><th><span class="trvE">EXCEL</span>Entreg.</th><th>FR pick</th><th>FR entr</th><th class="l">Estado</th></tr></thead><tbody>${h}</tbody></table></div>`+det+`<div class="note" style="margin-top:6px">Plan = el más reciente guardado para cada día. Excel = TR reales cargadas (los días que no están cargados salen con —).</div>`;
+}
+$('#trvH').oninput=()=>{trvHS=null;trvHist()};
+$('#trvHBox').onclick=e=>{const b=e.target.closest('[data-hs]');if(b){trvHS=+b.dataset.hs;trvHist();return}const r=e.target.closest('tr[data-d]');if(r){trvHDia=r.dataset.d;trvHist()}};
 function trvPlanes(d){const v=trv.plan[d]||{};return Object.keys(v).sort()}
 // Compara un día. ref = fecha de inicio del plan usado; qi = 0 ordered, 1 picked, 2 delivered.
 function trvComparar(d,ref,qi){
@@ -3111,6 +3168,7 @@ const trvPct=(a,b)=>b?nf1.format(a/b*100)+'%':'—';
 const trvDifPct=(e,p)=>{if(!p)return e?'<span style="color:#ffd34d">nuevo</span>':'—';const v=(e/p-1)*100;const c=Math.abs(v)<=5?'#9fe0a8':Math.abs(v)<=15?'#ffd34d':'#ff9d97';return `<span style="color:${c};font-weight:600">${v>0?'+':''}${nf1.format(v)}%</span>`};
 function trvRender(){
   if(!$('#trvDia'))return;
+  try{trvHist()}catch(e){console.warn('trvHist',e)}
   const dias=Object.keys(trv.tr).sort();
   $('#trvFiles').innerHTML=dias.map(d=>{const T=trv.tr[d];const n=T.rows.length/5;const tienePlan=trvPlanes(d).length>0;
     return `<div class="chip ${tienePlan?'':'err'}"><div style="font-size:20px">🚚</div><div><div class="n">${fmtD(d,true)} · ${esc(T.file)}</div><div class="m">${T.pub?'<span class="tag">publicado en el link</span> · ':''}${nf.format(n)} tareas (tienda × SKU) · ${tienePlan?'<span class="tag">con plan para comparar</span>':'sin plan guardado para ese día: cargá un plan que lo incluya'}</div></div><span></span></div>`}).join('')||'<div class="empty">Todavía no cargaste ningún Excel de TRs.</div>';
