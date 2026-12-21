@@ -1,6 +1,6 @@
 """Dispara los dos planes de reabasto en Fountain9, espera ~16 min y baja los CSV.
 
-Secrets requeridos: F9_USER, F9_PASS.
+F9_USER / F9_PASS: opcionales si el perfil del bot ya tiene la sesion abierta (login_f9.bat).
 Presets (no se modifican ni se guardan): ver PRESETS.
 """
 import os
@@ -12,8 +12,8 @@ from datetime import date, timedelta
 from playwright.sync_api import sync_playwright
 
 URL = "https://rappi-ar.kronoscope.fountain9.com/"
-USER = os.environ["F9_USER"]
-PASS = os.environ["F9_PASS"]
+USER = os.environ.get("F9_USER", "")
+PASS = os.environ.get("F9_PASS", "")
 PRESETS = [
     # (nombre del preset, texto con el que aparece en la lista desplegable)
     ("TR_CD47_ID_Secos_No TOO-Room Temp", "TR_CD47_ID_Secos_No TOO-Room"),
@@ -89,6 +89,10 @@ def login(page):
     if "/login" not in page.url and not page.locator("input[type=password]").count():
         return  # ya hay sesión
 
+    if not (USER and PASS):
+        print("SIN SESION en el perfil del bot y sin F9_USER/F9_PASS.")
+        print("Corre login_f9.bat, entra a Fountain9 a mano una vez (captcha) y volve a correr el bot.")
+        raise RuntimeError("Sin sesion de Fountain9: correr login_f9.bat")
     # Ant Design / React: llenamos vía nativeInputValueSetter para disparar onChange
     _react_fill(page, "input[type=email]", USER)
     page.wait_for_timeout(300)
@@ -130,6 +134,7 @@ def login(page):
 
     if "/login" in page.url:
         print("LOGIN FALLIDO. URL:", page.url)
+        print("Si Fountain9 pidio captcha: corre login_f9.bat, entra a mano una vez y volve a correr el bot.")
         print("TEXTO:", page.inner_text("body")[:800].replace("\n", " | "))
         raise RuntimeError("Login fallido — ver output arriba")
 

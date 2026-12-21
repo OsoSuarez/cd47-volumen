@@ -5,3 +5,4 @@ __pycache__/
 descargas/
 fountain9/drive_credentials.json
 fountain9/drive_token.json
+logs/
