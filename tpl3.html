@@ -1417,12 +1417,16 @@ function mfData(){
     const ev=info.emp>0?Math.round(info.emp):0,em=MBQ[String(s)]>0?Math.round(MBQ[String(s)]):0,mb=ev||em;
     const tp=(sk.temp&&sk.temp!=='Sin dato'?sk.temp:'')||String(mt[0]||'');
     if(/freez|congel|frozen|refriger/i.test(tp)||/^(Refrigerados|Congelados|Carnes|Jaula|PM|Consignacion)/i.test(fl)||/JAULA|CIG|CONSIG|CARBON|^PM/.test(grp))continue;
-    const mfc=/^Picking_unitario/i.test(fl),fc=/masterbox|^Abasto_/i.test(fl);
+    let mfc=/^Picking_unitario/i.test(fl),fc=/masterbox|^Abasto_/i.test(fl);
+    // El grupo de la masterdata (V L) manda: si el SKU esta en una zona full case (ej. MAS1/MAS2) es full case aunque la TR haya salido como unitario.
+    let gf='';try{const G=GROUPS[grp]||GROUPS[String(info.grp||'').trim()];gf=G?G.flujo:''}catch(e){}
+    const difTR=(gf==='MFC'&&fc)||(gf==='FULLCASE'&&mfc);
+    if(gf==='MFC'){mfc=true;fc=false}else if(gf==='FULLCASE'){mfc=false;fc=true}
     if(!mfc&&!fc)continue;
     let cj=0,sub=0;for(const q of o._q){if(mb>0){if(q>=mb)cj++;else sub++}}
     const uTD=o.U/(D*o.T),dc=mb>0&&uTD>0?mb/uTD:NaN;
-    out.push({s,name:sk.name||info.name||(trv.names||{})[s]||'',grp:info.grp||'',fl:mfc?'MFC '+fl.replace(/^Picking_unitario\/blister_/i,''):fl.replace('No_abasto_masterbox','FC sin abasto').replace(/^Abasto_/,'FC abasto '),
-      mfc,mb,fte:ev?'V L':(em?'Aleph':'—'),L:o.L,T:o.T,ul:o.U/o.L,pc:mb>0?cj/o.L:NaN,ps:mb>0?sub/o.L:NaN,dc,D,
+    out.push({s,name:sk.name||info.name||(trv.names||{})[s]||'',grp:info.grp||'',fl:difTR?(mfc?'MFC':'Full case')+' · TR salió '+(mfc?'full case':'unitario'):mfc?'MFC '+fl.replace(/^Picking_unitario\/blister_/i,''):fl.replace('No_abasto_masterbox','FC sin abasto').replace(/^Abasto_/,'FC abasto '),
+      bt:+sk.batch||0,mfc,mb,fte:ev?'V L':(em?'Aleph':'—'),L:o.L,T:o.T,ul:o.U/o.L,pc:mb>0?cj/o.L:NaN,ps:mb>0?sub/o.L:NaN,dc,D,
       semL:o.L/D*6});}
   return {rows:out,D};
 }
@@ -1442,15 +1446,15 @@ function renderMfcFc(){
   KA.innerHTML=[['MFC → full case',nf.format(A.length),`SKUs MFC con % de líneas ≥ caja · con tus umbrales califican ${nf.format(cA.length)} (${nf.format(Math.round(sum(cA,r=>r.semL)))} líneas/sem)`+chipsA,'#ffd34d'],
     ['Full case → MFC',nf.format(cB.length),`de ${nf.format(B.length)} SKUs full case · ${nf.format(Math.round(sum(cB,r=>r.semL)))} líneas/sem`,'#ffd34d'],
     ['Ventana',`${X.D} días`,'TR reales; sin frío, jaula, PM, cigarrillos ni carbón','#9fe0a8']].map(([l,v,s,c])=>`<div class="kpi"><div class="l">${l}</div><div class="v" style="color:${c}">${v}</div><div class="s">${s}</div></div>`).join('');
-  const th='<thead><tr><th class="l">SKU</th><th class="l">Producto</th><th class="l">Grupo</th><th class="l">Flujo hoy</th><th>Caja</th><th>Tdas</th><th>Líneas</th><th>Un/lín</th><th>% ≥caja</th><th>% &lt;caja</th><th>Días caja</th><th class="l">Sugerencia</th><th class="l">Motivo</th></tr></thead><tbody>';
-  const fill=(L,fil,sug)=>{const Q=L.filter(r=>fil==='todos'||r.cand).slice(0,1500);return th+Q.map(r=>`<tr><td class="l mono">${r.s}</td><td class="l nm" title="${esc(r.name)}">${esc(r.name)}</td><td class="l">${esc(r.grp)}</td><td class="l">${esc(r.fl)}</td><td>${f0(r.mb)}${r.fte==='Aleph'?'*':''}</td><td>${r.T}</td><td>${nf.format(r.L)}</td><td>${nf1.format(r.ul)}</td><td>${Math.round(r.pc*100)}%</td><td>${Math.round(r.ps*100)}%</td><td>${isFinite(r.dc)?nf1.format(r.dc):'—'}</td><td class="l" style="color:${r.cand?'#ffd34d':'#9aa4af'}">${r.cand?sug:'—'}</td><td class="l">${esc(r.mot)}</td></tr>`).join('')+'</tbody>'};
-  $('#mfTblA').innerHTML=fill(A,$('#mfFilA').value,'Pasar a full case');
+  const th='<thead><tr><th class="l">SKU</th><th class="l">Producto</th><th class="l">Grupo</th><th class="l">Flujo hoy</th><th>Caja</th><th>Batch act</th><th>MOQ sug</th><th>Tdas</th><th>Líneas</th><th>Un/lín</th><th>% ≥caja</th><th>% &lt;caja</th><th>Días caja</th><th class="l">Sugerencia</th><th class="l">Motivo</th></tr></thead><tbody>';
+  const fill=(L,fil,sug,isA)=>{const Q=L.filter(r=>fil==='todos'||r.cand).slice(0,1500);return th+Q.map(r=>`<tr><td class="l mono">${r.s}</td><td class="l nm" title="${esc(r.name)}">${esc(r.name)}</td><td class="l">${esc(r.grp)}</td><td class="l">${esc(r.fl)}</td><td>${f0(r.mb)}${r.fte==='Aleph'?'*':''}</td><td>${r.bt?nf.format(r.bt):'—'}</td><td style="color:#ffd34d">${isA&&r.cand?f0(r.mb):'—'}</td><td>${r.T}</td><td>${nf.format(r.L)}</td><td>${nf1.format(r.ul)}</td><td>${Math.round(r.pc*100)}%</td><td>${Math.round(r.ps*100)}%</td><td>${isFinite(r.dc)?nf1.format(r.dc):'—'}</td><td class="l" style="color:${r.cand?'#ffd34d':'#9aa4af'}">${r.cand?sug:'—'}</td><td class="l">${esc(r.mot)}</td></tr>`).join('')+'</tbody>'};
+  $('#mfTblA').innerHTML=fill(A,$('#mfFilA').value,'Pasar a full case',true);
   $('#mfTblB').innerHTML=fill(B,$('#mfFilB').value,'Pasar a MFC');
-  $('#mfNoteA').textContent='Caja = master box (V L; * = hoja Aleph). Líneas = tienda × SKU × día en los últimos '+X.D+' días con TR. "Días caja" = días de venta que cubre 1 caja en la tienda promedio. Candidato: gran parte de las líneas ya pide cajas y la caja se vende rápido (el full case no sobreabastece). Se muestran todos los MFC; el orden se elige al lado del filtro.';
+  $('#mfNoteA').textContent='Caja = master box (V L; * = hoja Aleph). Líneas = tienda × SKU × día en los últimos '+X.D+' días con TR. "Días caja" = días de venta que cubre 1 caja en la tienda promedio. Batch act = batch size actual del plan de F9; MOQ sug = la caja, si el SKU pasa a full case (el MOQ por tienda para MFC está en la tabla de abajo). Candidato: gran parte de las líneas ya pide cajas y la caja se vende rápido (el full case no sobreabastece). Se muestran todos los MFC; el orden se elige al lado del filtro.';
   $('#mfNoteB').textContent='Candidato: muchas líneas piden menos de 1 caja, o 1 caja le dura a la tienda demasiados días (mandar cajas enteras sobreabastece). Ordenado por líneas (impacto). Excluye SKUs sin master box, con caja de 1 unidad o con menos de 8 líneas en la ventana.';
 }
-function mfCopy(L,sug,todos){const H=['SKU','Producto','Grupo','Flujo hoy','Caja','Tiendas','Líneas','Un/línea','% ≥caja','% <caja','Días caja','Sugerencia','Motivo'];
-  const rows=L.filter(r=>todos||r.cand).map(r=>[r.s,r.name,r.grp,r.fl,r.mb,r.T,r.L,nf1.format(r.ul),Math.round(r.pc*100)+'%',Math.round(r.ps*100)+'%',isFinite(r.dc)?nf1.format(r.dc):'',sug,r.mot].join('\t'));
+function mfCopy(L,sug,todos){const H=['SKU','Producto','Grupo','Flujo hoy','Caja','Batch act','MOQ sug','Tiendas','Líneas','Un/línea','% ≥caja','% <caja','Días caja','Sugerencia','Motivo'];
+  const rows=L.filter(r=>todos||r.cand).map(r=>[r.s,r.name,r.grp,r.fl,r.mb,r.bt||'',(sug==='Pasar a full case'&&r.cand)?r.mb:'',r.T,r.L,nf1.format(r.ul),Math.round(r.pc*100)+'%',Math.round(r.ps*100)+'%',isFinite(r.dc)?nf1.format(r.dc):'',sug,r.mot].join('\t'));
   navigator.clipboard.writeText([H.join('\t')].concat(rows).join('\n')).then(()=>toast(nf.format(rows.length)+' SKUs copiados'),()=>toast('No se pudo copiar'))}
 function renderBatchST(){
   const T=$('#stTbl'),K=$('#stKpis'),N=$('#stNote');if(!T)return;
