@@ -457,6 +457,29 @@ table.cmp td.hi{color:var(--yellow2)}
   </div>
 </div>
 <div class="wrap" id="t3" style="display:none">
+  <div class="kpis" id="mfKpis"></div>
+  <div class="panel">
+    <div class="toolbar" style="margin-bottom:12px">
+      <div class="ptitle" style="margin:0">Hoy en MFC · ¿conviene full case?</div><span class="spacer"></span>
+      <label title="Porcentaje mínimo de líneas (tienda × día) que las tiendas piden en caja completa o más">Líneas ≥ 1 caja <input id="mfPct" type="number" min="1" max="100" value="60" style="width:56px"> %</label>
+      <label title="Máximo de días de venta que cubre 1 caja en la tienda promedio">1 caja dura ≤ <input id="mfDmax" type="number" min="0.5" step="0.5" value="7" style="width:56px"> días</label>
+      <select id="mfFilA"><option value="cand">Solo candidatos</option><option value="todos">Todos los MFC</option></select>
+      <button class="btn y" id="mfCopyA">Copiar</button>
+    </div>
+    <div class="tbl" style="max-height:520px"><table id="mfTblA"></table></div>
+    <div class="note" id="mfNoteA"></div>
+  </div>
+  <div class="panel">
+    <div class="toolbar" style="margin-bottom:12px">
+      <div class="ptitle" style="margin:0">Hoy en full case · ¿conviene MFC?</div><span class="spacer"></span>
+      <label title="Porcentaje de líneas (tienda × día) que las tiendas piden por debajo de 1 caja">Líneas &lt; 1 caja ≥ <input id="mfSub" type="number" min="1" max="100" value="70" style="width:56px"> %</label>
+      <label title="Si 1 caja le dura a la tienda promedio al menos estos días de venta, mandar cajas enteras sobreabastece">1 caja dura ≥ <input id="mfDmin" type="number" min="1" step="1" value="14" style="width:56px"> días</label>
+      <select id="mfFilB"><option value="cand">Solo candidatos</option><option value="todos">Todos los full case</option></select>
+      <button class="btn y" id="mfCopyB">Copiar</button>
+    </div>
+    <div class="tbl" style="max-height:520px"><table id="mfTblB"></table></div>
+    <div class="note" id="mfNoteB"></div>
+  </div>
   <div class="kpis" id="revKpis"></div>
   <div class="panel">
     <div class="toolbar" style="margin-bottom:12px">
@@ -1374,6 +1397,51 @@ const TDA={3:'Monroe',4:'Humboldt',6:'Lavalle',7:'Baez',9:'Zufriategui',11:'Las 
 let stSo={k:null,d:1},stOpen=new Set();
 const ST_COLS=[['s','SKU','n',r=>r.s],['name','Producto','t',r=>r.name],['temp','Temp.','t',r=>r.temp],['fl','Flujo','t',r=>r.flujo],['tda','Tienda','t',r=>r.tda],['B','Batch act','n',r=>r.B],['sug','MOQ sug','n',r=>r.ok?r.sug:NaN],['uB','% aum','n',r=>r.ok?r.upB:NaN],
  ['ue','Ud env','n',r=>r.ue],['es','Env sem hoy','n',r=>r.es],['esN','Env sem sug','n',r=>r.ok?r.esN:NaN],['sv','Lín ah','n',r=>r.ok?r.sv:NaN],['pr','% red','n',r=>r.ok&&r.es>0?r.sv/r.es:NaN],['cA','Días inv hoy','n',r=>r.cA],['cS','Días inv sug','n',r=>r.ok?r.cS:NaN]];
+
+// ---- MFC vs full case: ¿el producto esta en el flujo correcto? (TR reales 28 d, por SKU x tienda)
+let mfRows={A:[],B:[]};
+function mfData(){
+  const X=stData('tr');if(!X||!X.per.size)return null;
+  const {per,tipo,D}=X,by=new Map();
+  for(const a of per.values()){const s=a.s;let o=by.get(s);if(!o){o={s,L:0,U:0,T:0,cj:0,sub:0};by.set(s,o)}
+    o.T++;for(const q of a.q){o.L++;o.U+=q;o._q=(o._q||[]);o._q.push(q)}}
+  const out=[];
+  for(const o of by.values()){const s=o.s,sk=skus.get(s)||{},info=mm&&mm.map.get(s)||{},mt=tipo[s]||[],fl=String(mt[1]||''),grp=String(info.grp||'').toUpperCase();
+    const ev=info.emp>0?Math.round(info.emp):0,em=MBQ[String(s)]>0?Math.round(MBQ[String(s)]):0,mb=ev||em;
+    const tp=(sk.temp&&sk.temp!=='Sin dato'?sk.temp:'')||String(mt[0]||'');
+    if(/freez|congel|frozen|refriger/i.test(tp)||/^(Refrigerados|Congelados|Carnes|Jaula|PM|Consignacion)/i.test(fl)||/JAULA|CIG|CONSIG|CARBON|^PM/.test(grp))continue;
+    const mfc=/^Picking_unitario/i.test(fl),fc=/masterbox|^Abasto_/i.test(fl);
+    if(!mfc&&!fc)continue;
+    let cj=0,sub=0;for(const q of o._q){if(mb>0){if(q>=mb)cj++;else sub++}}
+    const uTD=o.U/(D*o.T),dc=mb>0&&uTD>0?mb/uTD:NaN;
+    out.push({s,name:sk.name||info.name||(trv.names||{})[s]||'',grp:info.grp||'',fl:mfc?'MFC '+fl.replace(/^Picking_unitario\/blister_/i,''):fl.replace('No_abasto_masterbox','FC sin abasto').replace(/^Abasto_/,'FC abasto '),
+      mfc,mb,fte:ev?'V L':(em?'Aleph':'—'),L:o.L,T:o.T,ul:o.U/o.L,pc:mb>0?cj/o.L:NaN,ps:mb>0?sub/o.L:NaN,dc,D,
+      semL:o.L/D*6});}
+  return {rows:out,D};
+}
+function renderMfcFc(){
+  const KA=$('#mfKpis');if(!KA)return;
+  if(!trvListo){KA.innerHTML='';$('#mfTblA').innerHTML=$('#mfTblB').innerHTML='<tr><td class="empty">Cargando TR reales…</td></tr>';return}
+  const X=mfData();
+  if(!X){KA.innerHTML='';$('#mfTblA').innerHTML=$('#mfTblB').innerHTML='<tr><td class="empty">No hay TR reales cargadas (solapa Revisión TR vs TR futura).</td></tr>';return}
+  const pct=(+$('#mfPct').value||60)/100,dmax=+$('#mfDmax').value||7,sub=(+$('#mfSub').value||70)/100,dmin=+$('#mfDmin').value||14;
+  const A=X.rows.filter(r=>r.mfc&&r.mb>1&&r.L>=8).map(r=>{const ok=r.pc>=pct-1e-9&&r.dc<=dmax+1e-9;return {...r,cand:ok,mot:ok?`${Math.round(r.pc*100)}% de las líneas ya van en caja y 1 caja dura ${nf1.format(r.dc)} d`:''}}).sort((a,b)=>(b.cand-a.cand)||b.L-a.L);
+  const B=X.rows.filter(r=>!r.mfc&&r.mb>1&&r.L>=8).map(r=>{const c1=r.ps>=sub-1e-9,c2=r.dc>=dmin-1e-9,ok=c1||c2;return {...r,cand:ok,mot:ok?(c1?`${Math.round(r.ps*100)}% de las líneas piden menos de 1 caja`:'')+(c1&&c2?' · ':'')+(c2?`1 caja dura ${nf1.format(r.dc)} d en la tienda`:''):''}}).sort((a,b)=>(b.cand-a.cand)||b.L-a.L);
+  mfRows={A,B};
+  const cA=A.filter(r=>r.cand),cB=B.filter(r=>r.cand),sum=(L,f)=>L.reduce((a,r)=>a+f(r),0);
+  KA.innerHTML=[['MFC → full case',nf.format(cA.length),`de ${nf.format(A.length)} SKUs MFC · ${nf.format(Math.round(sum(cA,r=>r.semL)))} líneas/sem`,'#ffd34d'],
+    ['Full case → MFC',nf.format(cB.length),`de ${nf.format(B.length)} SKUs full case · ${nf.format(Math.round(sum(cB,r=>r.semL)))} líneas/sem`,'#ffd34d'],
+    ['Ventana',`${X.D} días`,'TR reales; sin frío, jaula, PM, cigarrillos ni carbón','#9fe0a8']].map(([l,v,s,c])=>`<div class="kpi"><div class="l">${l}</div><div class="v" style="color:${c}">${v}</div><div class="s">${s}</div></div>`).join('');
+  const th='<thead><tr><th class="l">SKU</th><th class="l">Producto</th><th class="l">Grupo</th><th class="l">Flujo hoy</th><th>Caja</th><th>Tdas</th><th>Líneas</th><th>Un/lín</th><th>% ≥caja</th><th>% &lt;caja</th><th>Días caja</th><th class="l">Sugerencia</th><th class="l">Motivo</th></tr></thead><tbody>';
+  const fill=(L,fil,sug)=>{const Q=L.filter(r=>fil==='todos'||r.cand).slice(0,500);return th+Q.map(r=>`<tr><td class="l mono">${r.s}</td><td class="l nm" title="${esc(r.name)}">${esc(r.name)}</td><td class="l">${esc(r.grp)}</td><td class="l">${esc(r.fl)}</td><td>${f0(r.mb)}${r.fte==='Aleph'?'*':''}</td><td>${r.T}</td><td>${nf.format(r.L)}</td><td>${nf1.format(r.ul)}</td><td>${Math.round(r.pc*100)}%</td><td>${Math.round(r.ps*100)}%</td><td>${isFinite(r.dc)?nf1.format(r.dc):'—'}</td><td class="l" style="color:${r.cand?'#ffd34d':'#9aa4af'}">${r.cand?sug:'—'}</td><td class="l">${esc(r.mot)}</td></tr>`).join('')+'</tbody>'};
+  $('#mfTblA').innerHTML=fill(A,$('#mfFilA').value,'Pasar a full case');
+  $('#mfTblB').innerHTML=fill(B,$('#mfFilB').value,'Pasar a MFC');
+  $('#mfNoteA').textContent='Caja = master box (V L; * = hoja Aleph). Líneas = tienda × SKU × día en los últimos '+X.D+' días con TR. "Días caja" = días de venta que cubre 1 caja en la tienda promedio. Candidato: gran parte de las líneas ya pide cajas y la caja se vende rápido (el full case no sobreabastece).';
+  $('#mfNoteB').textContent='Candidato: muchas líneas piden menos de 1 caja, o 1 caja le dura a la tienda demasiados días (mandar cajas enteras sobreabastece). Ordenado por líneas (impacto). Excluye SKUs sin master box, con caja de 1 unidad o con menos de 8 líneas en la ventana.';
+}
+function mfCopy(L,sug){const H=['SKU','Producto','Grupo','Flujo hoy','Caja','Tiendas','Líneas','Un/línea','% ≥caja','% <caja','Días caja','Sugerencia','Motivo'];
+  const rows=L.filter(r=>r.cand).map(r=>[r.s,r.name,r.grp,r.fl,r.mb,r.T,r.L,nf1.format(r.ul),Math.round(r.pc*100)+'%',Math.round(r.ps*100)+'%',isFinite(r.dc)?nf1.format(r.dc):'',sug,r.mot].join('\t'));
+  navigator.clipboard.writeText([H.join('\t')].concat(rows).join('\n')).then(()=>toast(nf.format(rows.length)+' SKUs copiados'),()=>toast('No se pudo copiar'))}
 function renderBatchST(){
   const T=$('#stTbl'),K=$('#stKpis'),N=$('#stNote');if(!T)return;
   const src=$('#stSrc').value;
@@ -1727,7 +1795,7 @@ function rhRender(){
  $('#rhPublicar').onclick=rhPublicar;
  const cp=(k,btn)=>{const d=(window.__rhCopy||{})[k];if(!d)return;navigator.clipboard.writeText(d.map(r=>r.join('\t')).join('\n')).then(()=>{const t=btn.textContent;btn.textContent='Copiado';setTimeout(()=>btn.textContent=t,1200)})};
  $('#rhCopyDay').onclick=e=>cp('day',e.target);$('#rhCopyZone').onclick=e=>cp('zone',e.target);}
-document.querySelectorAll('.tabbtn').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tabbtn').forEach(x=>x.classList.toggle('on',x===b));['t1','t2','t3','t4','t5','t7','t8','t9'].forEach(id=>$('#'+id).style.display=id===b.dataset.t?'':'none');if(b.dataset.t==='t2')renderMM();if(b.dataset.t==='t3'){renderRev();renderBatchST()}if(b.dataset.t==='t4')renderSim();if(b.dataset.t==='t5')renderInv();if(b.dataset.t==='t7')trvRender();if(b.dataset.t==='t8')renderRxm();if(b.dataset.t==='t9'){rhRender();rhLoadPub()}});
+document.querySelectorAll('.tabbtn').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tabbtn').forEach(x=>x.classList.toggle('on',x===b));['t1','t2','t3','t4','t5','t7','t8','t9'].forEach(id=>$('#'+id).style.display=id===b.dataset.t?'':'none');if(b.dataset.t==='t2')renderMM();if(b.dataset.t==='t3'){renderRev();renderBatchST();renderMfcFc()}if(b.dataset.t==='t4')renderSim();if(b.dataset.t==='t5')renderInv();if(b.dataset.t==='t7')trvRender();if(b.dataset.t==='t8')renderRxm();if(b.dataset.t==='t9'){rhRender();rhLoadPub()}});
 // V L precargada (CSV Inventarios Rappi-ID · V L)
 try{
   const V=JSON.parse($('#vlbase').textContent);const map=new Map();
@@ -2121,6 +2189,9 @@ function renderRxm(){
   $('#rxmTab').innerHTML=t+'</tbody>';
 }
 $('#rxmF').onchange=()=>renderRxm();
+$('#mfPct').onchange=$('#mfDmax').onchange=$('#mfSub').onchange=$('#mfDmin').onchange=$('#mfFilA').onchange=$('#mfFilB').onchange=()=>renderMfcFc();
+$('#mfCopyA').onclick=()=>mfCopy(mfRows.A,'Pasar a full case');$('#mfCopyB').onclick=()=>mfCopy(mfRows.B,'Pasar a MFC');
+
 $('#rxmPalPM').onchange=$('#rxmPalR').onchange=()=>{try{localStorage.setItem('cd47_rxmpal',$('#rxmPalPM').value+'|'+$('#rxmPalR').value)}catch(e){}renderRxm();try{renderSim()}catch(e){}};
 try{const v=(localStorage.getItem('cd47_rxmpal')||'').split('|');if(+v[0]>0)$('#rxmPalPM').value=v[0];if(+v[1]>0)$('#rxmPalR').value=v[1]}catch(e){}
 $('#rxmTol').onchange=()=>{try{localStorage.setItem('cd47_rxmtol',String(rxmTolPct()))}catch(e){}renderRxm();try{renderSim()}catch(e){}};
@@ -2947,7 +3018,7 @@ function trvPublicado(){return fetch('trv.json?v='+Date.now()).then(r=>r.ok?r.js
   if(!P||!P.tr)return;
   for(const [d,T] of Object.entries(P.tr)){const L=trv.tr[d];if(trv.borrados&&trv.borrados[d]&&(T.at||0)<=trv.borrados[d])continue;if(!L||(T.at||0)>(L.at||0)){T.pub=true;trv.tr[d]=T}}
   for(const [s,n] of Object.entries(P.names||{}))if(!trv.names[s])trv.names[s]=n})}
-snapTx('readonly',st=>st.get(TRV_K)).catch(()=>null).then(v=>{if(v&&v.tr)trv=v;return trvPublicado()}).then(()=>{trvListo=true;if(trvPend)trvPlanDesdeAgg();try{aplicarTRHoy()}catch(e){console.warn('trvHoy',e)}trvRender();if($('#t3').style.display!=='none')renderBatchST()});
+snapTx('readonly',st=>st.get(TRV_K)).catch(()=>null).then(v=>{if(v&&v.tr)trv=v;return trvPublicado()}).then(()=>{trvListo=true;if(trvPend)trvPlanDesdeAgg();try{aplicarTRHoy()}catch(e){console.warn('trvHoy',e)}trvRender();if($('#t3').style.display!=='none'){renderBatchST();renderMfcFc()}});
 // Lo llama recompute: copia lo que el plan cargado dice para cada fecha.
 function trvPlanDesdeAgg(){
   if(!trvListo){trvPend=true;return}
