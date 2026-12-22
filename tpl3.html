@@ -464,7 +464,7 @@ table.cmp td.hi{color:var(--yellow2)}
       <label title="Porcentaje mínimo de líneas (tienda × día) que las tiendas piden en caja completa o más">Líneas ≥ 1 caja <input id="mfPct" type="number" min="1" max="100" value="60" style="width:56px"> %</label>
       <label title="Máximo de días de venta que cubre 1 caja en la tienda promedio">1 caja dura ≤ <input id="mfDmax" type="number" min="0.5" step="0.5" value="7" style="width:56px"> días</label>
       <select id="mfFilA"><option value="todos">Todos los MFC</option><option value="cand">Solo candidatos</option></select> <select id="mfOrdA" title="Orden de la tabla"><option value="pc">Orden: % ≥caja (mayor a menor)</option><option value="L">Orden: líneas (mayor a menor)</option><option value="dc">Orden: días caja (menor a mayor)</option></select>
-      <button class="btn y" id="mfCopyA">Copiar</button>
+      <button class="btn y" id="mfCopyA">Copiar</button> <button class="btn" id="mfXlsA">Bajar Excel</button>
     </div>
     <div class="tbl" style="max-height:520px"><table id="mfTblA"></table></div>
     <div class="note" id="mfNoteA"></div>
@@ -475,7 +475,7 @@ table.cmp td.hi{color:var(--yellow2)}
       <label title="Porcentaje de líneas (tienda × día) que las tiendas piden por debajo de 1 caja">Líneas &lt; 1 caja ≥ <input id="mfSub" type="number" min="1" max="100" value="70" style="width:56px"> %</label>
       <label title="Si 1 caja le dura a la tienda promedio al menos estos días de venta, mandar cajas enteras sobreabastece">1 caja dura ≥ <input id="mfDmin" type="number" min="1" step="1" value="14" style="width:56px"> días</label>
       <select id="mfFilB"><option value="cand">Solo candidatos</option><option value="todos">Todos los full case</option></select>
-      <button class="btn y" id="mfCopyB">Copiar</button>
+      <button class="btn y" id="mfCopyB">Copiar</button> <button class="btn" id="mfXlsB">Bajar Excel</button>
     </div>
     <div class="tbl" style="max-height:520px"><table id="mfTblB"></table></div>
     <div class="note" id="mfNoteB"></div>
@@ -1453,6 +1453,11 @@ function renderMfcFc(){
   $('#mfNoteA').textContent='Caja = master box (V L; * = hoja Aleph). Líneas = tienda × SKU × día en los últimos '+X.D+' días con TR. "Días caja" = días de venta que cubre 1 caja en la tienda promedio. Batch act = batch size actual del plan de F9; MOQ sug = la caja, si el SKU pasa a full case (el MOQ por tienda para MFC está en la tabla de abajo). Candidato: gran parte de las líneas ya pide cajas y la caja se vende rápido (el full case no sobreabastece). Se muestran todos los MFC; el orden se elige al lado del filtro.';
   $('#mfNoteB').textContent='Candidato: muchas líneas piden menos de 1 caja, o 1 caja le dura a la tienda demasiados días (mandar cajas enteras sobreabastece). Ordenado por líneas (impacto). Excluye SKUs sin master box, con caja de 1 unidad o con menos de 8 líneas en la ventana.';
 }
+function mfXls(L,sug,todos,nombre){
+  const H=['SKU','Producto','Grupo','Flujo hoy','Caja','Batch act','MOQ sug','Tdas','Líneas','Un/lín','% ≥caja','% <caja','Días caja','Sugerencia','Motivo'];
+  const R=L.filter(r=>todos||r.cand).map(r=>[r.s,r.name,r.grp,r.fl,r.mb||'',r.bt||'',(sug==='Pasar a full case'&&r.cand)?r.mb:'',r.T,r.L,Math.round(r.ul*10)/10,r.pc,r.ps,isFinite(r.dc)?Math.round(r.dc*10)/10:'',r.cand?sug:'',r.mot]);
+  if(!R.length){toast('No hay filas para bajar');return}
+  dlXlsx(nombre,'Revisión',H,R,[10,11])}
 function mfCopy(L,sug,todos){const H=['SKU','Producto','Grupo','Flujo hoy','Caja','Batch act','MOQ sug','Tiendas','Líneas','Un/línea','% ≥caja','% <caja','Días caja','Sugerencia','Motivo'];
   const rows=L.filter(r=>todos||r.cand).map(r=>[r.s,r.name,r.grp,r.fl,r.mb,r.bt||'',(sug==='Pasar a full case'&&r.cand)?r.mb:'',r.T,r.L,nf1.format(r.ul),Math.round(r.pc*100)+'%',Math.round(r.ps*100)+'%',isFinite(r.dc)?nf1.format(r.dc):'',sug,r.mot].join('\t'));
   navigator.clipboard.writeText([H.join('\t')].concat(rows).join('\n')).then(()=>toast(nf.format(rows.length)+' SKUs copiados'),()=>toast('No se pudo copiar'))}
@@ -2204,7 +2209,8 @@ function renderRxm(){
 }
 $('#rxmF').onchange=()=>renderRxm();
 $('#mfPct').onchange=$('#mfDmax').onchange=$('#mfSub').onchange=$('#mfDmin').onchange=$('#mfOrdA').onchange=$('#mfFilA').onchange=$('#mfFilB').onchange=()=>renderMfcFc();
-$('#mfCopyA').onclick=()=>mfCopy(mfRows.A,'Pasar a full case',$('#mfFilA').value==='todos');$('#mfCopyB').onclick=()=>mfCopy(mfRows.B,'Pasar a MFC');
+$('#mfCopyA').onclick=()=>mfCopy(mfRows.A,'Pasar a full case',$('#mfFilA').value==='todos');$('#mfCopyB').onclick=()=>mfCopy(mfRows.B,'Pasar a MFC',$('#mfFilB').value==='todos');
+$('#mfXlsA').onclick=()=>mfXls(mfRows.A,'Pasar a full case',$('#mfFilA').value==='todos','MFC_a_fullcase');$('#mfXlsB').onclick=()=>mfXls(mfRows.B,'Pasar a MFC',$('#mfFilB').value==='todos','FullCase_a_MFC');
 
 $('#rxmPalPM').onchange=$('#rxmPalR').onchange=()=>{try{localStorage.setItem('cd47_rxmpal',$('#rxmPalPM').value+'|'+$('#rxmPalR').value)}catch(e){}renderRxm();try{renderSim()}catch(e){}};
 try{const v=(localStorage.getItem('cd47_rxmpal')||'').split('|');if(+v[0]>0)$('#rxmPalPM').value=v[0];if(+v[1]>0)$('#rxmPalR').value=v[1]}catch(e){}
