@@ -307,6 +307,12 @@ def build_vl():
         out[sku] = [get(r, igrp) or 'SIN GRUPO', num(r, ivol), num(r, imin), num(r, imax), num(r, iemp), get(r, inm)]
     if not out:
         sys.exit('La pestaña V L no tiene SKUs')
+    # Empaque valido: 1..100.000. Valores como 2147483647 (maximo entero) son basura del Sheet y rompen el Max del RXM.
+    malos = {k: v[4] for k, v in out.items() if v[4] is not None and (v[4] <= 0 or v[4] > 100000)}
+    for k in malos:
+        out[k][4] = None
+    if malos:
+        print('AVISO V L: %d SKUs con Cantidad Empaque invalida (se ignora): %s' % (len(malos), ', '.join('%s=%s' % kv for kv in list(malos.items())[:20])))
     return out
 
 base = open(os.path.join(HERE, 'base.json'), encoding='utf-8').read()

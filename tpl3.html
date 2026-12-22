@@ -623,7 +623,7 @@ table.cmp td.hi{color:var(--yellow2)}
     <select id="rxmF"><option value="all">Todos los SKUs de la lista</option><option value="up">Solo con Min/Max sugerido (↑)</option><option value="sin">Solo sin Min/Max</option><option value="pal">Max sobre el tope de pallets (alerta)</option><option value="palc">Max recortado por tope de pallets</option></select> <button id="rxmDl" class="y">Descargar carga de hoy (CSV)</button><button id="rxmCopy">Copiar carga de hoy</button><button id="rxmDoi">Descargar estrategia + DOI (CSV)</button><button id="rxmAud" title="Cada tarea del día con stock de picking, demanda, cobertura y chequeo de si es obligatoria (stock < demanda y hay en almacenamiento)">Auditar obligatorios y adelantos de la semana (CSV)</button><button id="rxmPend" title="Obligatorios que no entran ni con la tolerancia, ordenados por cobertura (los de menos stock primero)">Descargar obligatorios sin cubrir (CSV)</button>
   </div>
   <div id="rxmSem" class="tbl" style="margin-bottom:12px"></div>
-  <div class="ptitle" style="margin:6px 0">Nivel de ocupación por zona y regla del Max <span class="note" style="font-weight:400">(fuente: Sheet de operación, solapa SALUD DEPOSITO)</span></div>
+  <div class="ptitle" style="margin:6px 0">Nivel de ocupación por zona y regla del Max <span class="note" style="font-weight:400">(fuente: cálculo del tablero: posiciones de picking con stock ÷ posiciones totales, por grupo de la ubicación)</span></div>
   <div id="rxmOcup" class="tbl" style="margin-bottom:12px;max-height:420px;overflow:auto"></div>
   <div id="rxmNote" class="note" style="margin-bottom:8px"></div>
   <div class="tbl" style="max-height:520px;overflow:auto"><table id="rxmTab"></table></div>
@@ -731,6 +731,9 @@ table.cmp td.hi{color:var(--yellow2)}
 (()=>{
 var MODELO=(()=>{try{return localStorage.getItem('cd47_modelo')==='RXX'?'RXX':'RXM'}catch(e){return 'RXM'}})();
 const VCOL='Replenishment(Allocation) Quantity for Plan Duration Editable';
+// Empaque valido: 1..100.000. Valores como 2147483647 (maximo entero del sistema) son basura de la V L y se ignoran.
+const EMP_MAX=100000,empOk=x=>x>0&&x<=EMP_MAX?x:NaN;
+const RXM_SANO=2000000;// ningun Min/Max de una carga a Copernico puede pasar de aca
 const NEED={wh:'Warehouseid',sku:'SKU ID',name:'SKU Name',date:'Final Order Date',batch:'Batch Size',qty:VCOL,temp:'Storage Type'};
 const TEMP_ALT=['Storage Type','Slot Temperature','Slot temperature','Temperature','Temperatura','Storage Temperature'];
 const TMAP={'room temperature':'Ambiente','room_temperature':'Ambiente','room temp':'Ambiente','ambient':'Ambiente','ambiente':'Ambiente','dry':'Ambiente','seco':'Ambiente','refrigerated':'Refrigerado','chilled':'Refrigerado','refrigerado':'Refrigerado','cold':'Refrigerado','freezer':'Congelado','fruver':'Fruver','fruits and vegetables':'Fruver','fresh produce':'Fruver','frozen':'Congelado','congelado':'Congelado'};
@@ -1321,7 +1324,7 @@ async function loadMM(file){
       const c=splitCSV(lines[i],d);const sku=parseInt(String(c[ci.ean]??'').replace(/\D/g,''),10);
       if(!sku){bad++;continue}
       if(map.has(sku)){dup++;continue}
-      map.set(sku,{grp:((ci.grp>=0&&c[ci.grp])||'').trim()||'SIN GRUPO',vol:ci.vol>=0?pInt(c[ci.vol]):NaN,min:pInt(c[ci.min]),max:pInt(c[ci.max]),emp:ci.emp>=0?pInt(c[ci.emp]):NaN,name:ci.nm>=0?(c[ci.nm]||'').trim():''});
+      map.set(sku,{grp:((ci.grp>=0&&c[ci.grp])||'').trim()||'SIN GRUPO',vol:ci.vol>=0?pInt(c[ci.vol]):NaN,min:pInt(c[ci.min]),max:pInt(c[ci.max]),emp:ci.emp>=0?empOk(pInt(c[ci.emp])):NaN,name:ci.nm>=0?(c[ci.nm]||'').trim():''});
     }
     mm={map,file:file.name};
     st.textContent=`${file.name}: ${nf.format(map.size)} SKUs leídos${dup?` · ${nf.format(dup)} repetidos (se usó el primero)`:''}${bad?` · ${nf.format(bad)} filas sin SKU`:''}.`;
@@ -1818,7 +1821,7 @@ document.querySelectorAll('.tabbtn').forEach(b=>b.onclick=()=>{document.querySel
 // V L precargada (CSV Inventarios Rappi-ID · V L)
 try{
   const V=JSON.parse($('#vlbase').textContent);const map=new Map();
-  for(const [k,[g,vol,mn,mx,emp,nm]] of Object.entries(V))map.set(+k,{grp:g,vol:vol==null?NaN:vol,min:mn==null?NaN:mn,max:mx==null?NaN:mx,emp:emp==null?NaN:emp,name:nm||''});
+  for(const [k,[g,vol,mn,mx,emp,nm]] of Object.entries(V))map.set(+k,{grp:g,vol:vol==null?NaN:vol,min:mn==null?NaN:mn,max:mx==null?NaN:mx,emp:emp==null?NaN:empOk(emp),name:nm||''});
   mm={map,file:'Inventarios Rappi-ID · V L (precargada)'};
   $('#mmStatus').textContent=`${mm.file}: ${nf.format(map.size)} SKUs. Podés soltar otro CSV para reemplazarla.`;
 }catch(e){console.warn(e)}
@@ -2239,6 +2242,8 @@ try{const v=localStorage.getItem('cd47_rxmcob');if(v!=null)$('#rxmCob').value=v}
 try{const v=localStorage.getItem('cd47_rxmtol');if(v!=null)$('#rxmTol').value=v}catch(e){}
 function rxmCsv(c){return [c.H.join(',')].concat(c.rows.map(r=>r.join(','))).join('\n')}
 $('#rxmDl').onclick=()=>{if(!rxmP)renderRxm();if(!rxmP)return;const c=rxmCarga(rxmP);
+  const mal=c.rows.filter(r=>!(r[1]>=0&&r[1]<=RXM_SANO&&r[2]>=0&&r[2]<=RXM_SANO));
+  if(mal.length){toast(`NO se descargó: ${mal.length} SKU con Min/Max absurdo (${mal.slice(0,4).map(r=>r[0]+' → '+nf.format(r[2])).join(', ')}). Revisá el Empaque en la V L.`);return}
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([rxmCsv(c)],{type:'text/csv;charset=utf-8'}));
   a.download=`CARGA_MINMAX_${new Date().toISOString().slice(0,10)}.csv`;a.click();URL.revokeObjectURL(a.href);
   toast(`${nf.format(c.n)} SKUs elegidos · ${nf.format(c.rows.length)} filas (${nf.format(c.ceros)} en 0/0)`)};
