@@ -625,7 +625,7 @@ table.cmp td.hi{color:var(--yellow2)}
   </div>
   <div id="rxmSem" class="tbl" style="margin-bottom:12px"></div>
   <div class="ptitle" style="margin:6px 0 6px">📦 Carga RXX · Min/Max de todos los SKUs de la V L</div>
-  <div class="note" style="margin-bottom:8px">Para cuando el CD tira <b>RXX</b> (Min + demanda): el sistema usa el Min y el Max queda cargado en la masterdata. <b>Max</b> solo para los <b>obligatorios</b> (demanda de hoy por encima del stock de picking actual): llenado de la posición (cubicación de la ubicación), a caja, con el tope de pallets de Carga RXM (sin frío); sin cubicación, el de la V L. El resto va con Max 0. <b>Min</b> para todos: con demanda en 7 días, el menor entre el % del Max teórico y el Max teórico menos el pico, a caja hacia abajo; sin demanda, 3 cajas (master box de la V L). Los SKUs fuera de la carga van en 0/0. No toca la Carga RXM.</div>
+  <div class="note" style="margin-bottom:8px">Para cuando el CD tira <b>RXX</b> (Min + demanda): el sistema usa el Min y el Max queda cargado en la masterdata. <b>Max</b> solo para los <b>obligatorios</b> (demanda de hoy por encima del stock de picking actual): llenado de la posición (cubicación de la ubicación), a caja, con el tope de pallets de Carga RXM (sin frío); sin cubicación, el de la V L. El resto va con Max 0. <b>Min</b> para todos: con demanda en 7 días, el menor entre el % del Max teórico y el Max teórico menos el pico, a caja hacia abajo; sin demanda, 3 cajas (master box de la V L), y si la V L no tiene empaque, 12 unidades. Los SKUs fuera de la carga van en 0/0. No toca la Carga RXM.</div>
   <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px"><label>Llenado de la posición <input id="rxxOc" type="number" min="10" max="100" step="5" style="width:64px"> %</label><label>Min % del Max <input id="rxxMin" type="number" min="1" max="99" step="5" style="width:64px"> %</label><button id="rxxDl" class="y">⬇ Bajar CSV RXX</button><span id="rxxSt" class="note"></span></div>
   <div id="rxxKpis" class="kpis"></div>
   <div style="height:12px"></div>
@@ -2055,7 +2055,7 @@ async function rxmLoadWms(file){
 }
 // Ocupación de ubicaciones por grupo del Sheet de operación (solapa SALUD DEPOSITO (OSO)): % de ocupación (columna G) del 06/12 21:5x. Tiene prioridad sobre la del tablero.
 const OCUP_SHEET={"TF":0.2326,"LP":0.0943,"CLP":0.0566,"CONMFC":0.1536,"REF":0.0796,"REFMFC":0.2604,"BEB1":0.3529,"BEB2":0.4618,"DES1":0.1105,"DES2":0.3891,"DES3":0.5132,"PM":0.7385,"SENSIBLES":0.3077,"SNA":0.0864,"MAS1":0.4091,"MAS2":0.1818,"CH1":0.0981,"CH2":0.8947,"CP1":0.122,"CP2":0.1554,"PAP":0.2305,"CIG":1.0638,"CONSIG":0.931,"JAULA":0.1667,"JAULAQ":2.2609,"FMFCAB":0.1457,"FMFCAU":0.2161,"FMFCBU":0.5911,"FMFCCU1":0.6188,"FMFCCU2":0.4768,"FMFCUP1":0.6447,"FMFCUP2":0.5,"QMFC":0.6695};
-const REG_DEF={modo:'dias',marg:10,minPct:75,dRef:4,dCon:2,dOc:4,dA:21,dB:45,dC:60,ocObj:90,ocF:6,zonObj:80,zonF:2,techoF:1.5,excl:'',rxxOc:90,rxxMin:70,rxxCaj:3};
+const REG_DEF={modo:'dias',marg:10,minPct:75,dRef:4,dCon:2,dOc:4,dA:21,dB:45,dC:60,ocObj:90,ocF:6,zonObj:80,zonF:2,techoF:1.5,excl:'',rxxOc:90,rxxMin:70,rxxCaj:3,rxxSinEmp:12};
 let REG=Object.assign({},REG_DEF);try{const v=JSON.parse(localStorage.getItem('cd47_reglas')||'null');if(v&&typeof v==='object')for(const k of Object.keys(REG_DEF))if(v[k]!==undefined)REG[k]=v[k];if(v&&!v._v){if(+v.dCon===1.5)REG.dCon=REG_DEF.dCon;if(+v.dRef===3)REG.dRef=REG_DEF.dRef}}catch(e){}// 24/12: por defecto refrigerado 3->4 d y congelado 1,5->2 d (OK de Oso); las reglas guardadas antes con los valores viejos toman los nuevos
 const regExcl=()=>new Set(String(REG.excl||'').split(/[^0-9]+/).map(x=>+x).filter(x=>x>0));
 const GRUPO_FACTOR={};// sin ajustes manuales: la ocupacion objetivo (80%) ya sube/mantiene cada grupo
@@ -2232,7 +2232,7 @@ function rxxCarga(P){
     // Min: con demanda = menor entre % del Max teorico y Max teorico - pico; sin demanda = N cajas (master box de la V L)
     let mn=0;
     if(pk>0){if(mx>0){const a=mp*mx,b=mx-pk;mn=Math.max(0,Math.floor(Math.min(a,b)/unit+1e-9)*unit);if(mn>=mx)mn=Math.max(0,mx-unit);if(b<a){st.lim++;if(mn===0)st.min0++}}else st.dem0++}
-    else{st.sinDem++;const e=+info.emp>0?Math.round(+info.emp):0;if(e>0)mn=cj*e;else st.sinEmp++}
+    else{st.sinDem++;const e=+info.emp>0?Math.round(+info.emp):0;if(e>0)mn=cj*e;else{st.sinEmp++;mn=Math.max(0,Math.round(+REG.rxxSinEmp||12))}}
     // Max solo a los obligatorios: demanda de hoy por encima del stock de picking actual
     const wR=hoyW?RXW.get(+s):null,S0=wR?wR.pick:+(STK[String(s)]||0),d0=it?(it.d[0]||0):0,obl=d0>S0;
     let mo=0;if(obl){st.obl++;mo=mx;if(!(mx>0))st.oblSinMax++}
@@ -2250,7 +2250,7 @@ function rxxRender(P){const el=$('#rxxKpis');if(!el)return;const oi=$('#rxxOc');
     K('Min con Max 0',nf.format(x.minSinMax),'Copérnico podría rechazar Min > Max',x.minSinMax?'#ffd34d':'#9fe0a8'),
     K('Min limitado por el pico',nf.format(x.lim),`${nf.format(x.min0)} quedan en Min 0: el pico llena la posición`,x.min0?'#ffd34d':'#9fe0a8'),
     K('Con demanda y sin Max teórico',nf.format(x.dem0),'sin cubicación ni Max V L: Min 0',x.dem0?'#ffd34d':'#9aa4af'),
-    K('Sin demanda en 7 días',nf.format(x.sinDem),`Min = ${String(REG.rxxCaj||3)} cajas · ${nf.format(x.sinEmp)} sin empaque en la V L`,'#9aa4af'),
+    K('Sin demanda en 7 días',nf.format(x.sinDem),`Min = ${String(REG.rxxCaj||3)} cajas · ${nf.format(x.sinEmp)} sin empaque en la V L: Min ${String(REG.rxxSinEmp??12)} u`,'#9aa4af'),
     K('Sin cubicación',nf.format(x.sinCub),'Max teórico = el de la V L','#9aa4af')].join('');
   return c}
 function regResumen(){const f=x=>String(x).replace('.',',');return REG.modo==='pico'?`Max = día pico de la semana +${f(REG.marg)}% · Min ${f(REG.minPct)}%`:`Ocup. &lt;${f(REG.ocObj)}% o sin dato: A${f(REG.dA)}/B${f(REG.dB)}/C${f(REG.dC)} · ≥${f(REG.ocObj)}%: ${f(REG.dOc)} d · Refrig. ${f(REG.dRef)} d · Cong. ${f(REG.dCon)} d`}
