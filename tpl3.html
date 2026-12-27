@@ -461,8 +461,8 @@ table.cmp td.hi{color:var(--yellow2)}
   <div class="panel">
     <div class="toolbar" style="margin-bottom:12px">
       <div class="ptitle" style="margin:0">Hoy en MFC · ¿conviene full case?</div><span class="spacer"></span>
-      <label title="Porcentaje mínimo de líneas (tienda × día) que las tiendas piden en caja completa o más">Líneas ≥ 1 caja <input id="mfPct" type="number" min="1" max="100" value="60" style="width:56px"> %</label>
-      <label title="Máximo de días de venta que cubre 1 caja en la tienda promedio">1 caja dura ≤ <input id="mfDmax" type="number" min="0.5" step="0.5" value="7" style="width:56px"> días</label>
+      <label title="Porcentaje mínimo de líneas (tienda × día) que las tiendas piden en caja completa o más">Líneas ≥ 1 caja <input id="mfPct" type="number" min="1" max="100" value="40" style="width:56px"> %</label>
+      <label title="Máximo de días de venta que cubre 1 caja en la tienda promedio">1 caja dura ≤ <input id="mfDmax" type="number" min="0.5" step="0.5" value="5" style="width:56px"> días</label>
       <select id="mfFilA"><option value="todos">Todos los MFC</option><option value="cand">Solo candidatos</option></select> <select id="mfOrdA" title="Orden de la tabla"><option value="pc">Orden: % ≥caja (mayor a menor)</option><option value="L">Orden: líneas (mayor a menor)</option><option value="dc">Orden: días caja (menor a mayor)</option></select>
       <button class="btn y" id="mfCopyA">Copiar</button> <button class="btn" id="mfXlsA">Bajar Excel</button>
     </div>
@@ -1449,7 +1449,7 @@ function renderMfcFc(){
   if(!trvListo){KA.innerHTML='';$('#mfTblA').innerHTML=$('#mfTblB').innerHTML='<tr><td class="empty">Cargando TR reales…</td></tr>';return}
   const X=mfData();
   if(!X){KA.innerHTML='';$('#mfTblA').innerHTML=$('#mfTblB').innerHTML='<tr><td class="empty">No hay TR reales cargadas (solapa Revisión TR vs TR futura).</td></tr>';return}
-  const pct=(+$('#mfPct').value||60)/100,dmax=+$('#mfDmax').value||7,sub=(+$('#mfSub').value||70)/100,dmin=+$('#mfDmin').value||14;
+  const pct=(+$('#mfPct').value||40)/100,dmax=+$('#mfDmax').value||5,sub=(+$('#mfSub').value||70)/100,dmin=+$('#mfDmin').value||14;
   const A=X.rows.filter(r=>r.mfc&&r.mb>1&&r.L>=8).map(r=>{const ok=r.pc>=pct-1e-9&&r.dc<=dmax+1e-9;return {...r,cand:ok,mot:ok?`${Math.round(r.pc*100)}% de las líneas ya van en caja y 1 caja dura ${nf1.format(r.dc)} d`:''}});
   const oA=$('#mfOrdA').value;A.sort(oA==='L'?(a,b)=>b.L-a.L:oA==='dc'?(a,b)=>(a.dc-b.dc)||b.pc-a.pc:(a,b)=>(b.pc-a.pc)||b.L-a.L);
   const B=X.rows.filter(r=>!r.mfc&&r.mb>1&&r.L>=8).map(r=>{const c1=r.ps>=sub-1e-9,c2=r.dc>=dmin-1e-9,ok=c1||c2;return {...r,cand:ok,mot:ok?(c1?`${Math.round(r.ps*100)}% de las líneas piden menos de 1 caja`:'')+(c1&&c2?' · ':'')+(c2?`1 caja dura ${nf1.format(r.dc)} d en la tienda`:''):''}}).sort((a,b)=>(b.cand-a.cand)||b.L-a.L);
