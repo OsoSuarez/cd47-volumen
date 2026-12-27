@@ -239,7 +239,7 @@ table.cmp td.hi{color:var(--yellow2)}
   </div>
 </header>
 
-<nav class="tabs"><div class="wrap tabsin"><button class="tabbtn on" data-t="t1">Volumen futuro</button><button class="tabbtn" data-t="t3">Revisión masterdata</button><button class="tabbtn" data-t="t4">Reabasto semanal</button><button class="tabbtn" data-t="t5">Inventario / coordenadas</button><button class="tabbtn" data-t="t7">Revisión TR vs TR futura</button><button class="tabbtn" data-t="t8">Carga RXM</button><button class="tabbtn" data-t="t9">Reabastos históricos</button><button class="tabbtn" data-t="t10">Reglas RXM</button></div></nav>
+<nav class="tabs"><div class="wrap tabsin"><button class="tabbtn on" data-t="t1">Volumen futuro</button><button class="tabbtn" data-t="t3">Revisión masterdata</button><button class="tabbtn" data-t="t4">Reabasto semanal</button><button class="tabbtn" data-t="t5">Inventario / coordenadas</button><button class="tabbtn" data-t="t7">Revisión TR vs TR futura</button><button class="tabbtn" data-t="t8">Carga RXM / RXX</button><button class="tabbtn" data-t="t9">Reabastos históricos</button><button class="tabbtn" data-t="t10">Reglas RXM</button></div></nav>
 <div class="wrap" id="t1">
   <div class="panel">
     <div class="ptitle">Muelle de carga · archivos</div>
@@ -609,7 +609,7 @@ table.cmp td.hi{color:var(--yellow2)}
 
 <div class="wrap" id="t8" style="display:none">
 <div class="panel" style="padding:16px">
-  <h2 style="margin:0 0 6px;font-size:18px">Carga RXM · lista inteligente de Min/Max</h2>
+  <h2 style="margin:0 0 6px;font-size:18px">Carga RXM / RXX · lista inteligente de Min/Max</h2>
   <div class="note" style="margin-bottom:10px">Se eligen los SKUs que llevan Min/Max (el resto va en 0/0). <b>Obligatorios:</b> stock de picking menor a la demanda del día y con mercadería en almacenamiento. <b>Adelantos:</b> con la capacidad que sobra (incluida la tolerancia), los SKUs de los próximos días que más reabastos evitan. Obligatorios y adelantos llenan hasta capacidad + tolerancia.</div>
   <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
     <label title="Tope de pallets del Max: PM y resto de grupos no frío. El Max nunca baja del pico de demanda; si el pico lo supera, queda en alerta.">Tope Max (pallets) PM <input id="rxmPalPM" type="number" min="1" max="99" step="1" value="10" style="width:50px"> Resto <input id="rxmPalR" type="number" min="1" max="99" step="1" value="2" style="width:50px"></label>
@@ -624,6 +624,11 @@ table.cmp td.hi{color:var(--yellow2)}
     <select id="rxmF"><option value="all">Todos los SKUs de la lista</option><option value="up">Solo con Min/Max sugerido (↑)</option><option value="sin">Solo sin Min/Max</option><option value="pal">Max sobre el tope de pallets (alerta)</option><option value="palc">Max recortado por tope de pallets</option></select> <button id="rxmDl" class="y">Descargar carga de hoy (CSV)</button><button id="rxmCopy">Copiar carga de hoy</button><button id="rxmDoi">Descargar estrategia + DOI (CSV)</button><button id="rxmAud" title="Cada tarea del día con stock de picking, demanda, cobertura y chequeo de si es obligatoria (stock < demanda y hay en almacenamiento)">Auditar obligatorios y adelantos de la semana (CSV)</button><button id="rxmPend" title="Obligatorios que no entran ni con la tolerancia, ordenados por cobertura (los de menos stock primero)">Descargar obligatorios sin cubrir (CSV)</button>
   </div>
   <div id="rxmSem" class="tbl" style="margin-bottom:12px"></div>
+  <div class="ptitle" style="margin:6px 0 6px">📦 Carga RXX · Min/Max de todos los SKUs de la V L</div>
+  <div class="note" style="margin-bottom:8px">Para cuando el CD tira <b>RXX</b> (Min + demanda): el sistema usa el Min y el Max queda cargado en la masterdata. <b>Min</b> = demanda del día pico de los próximos 7 días, a caja. <b>Max</b> = llenado de la posición de picking (cubicación de la ubicación), a caja, con el tope de pallets de Carga RXM (sin frío). Si el Min no entra, el Max queda en Min + 1 caja. Sin cubicación: Max = el de la V L. Los SKUs fuera de la carga van en 0/0. No toca la Carga RXM.</div>
+  <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px"><label>Llenado de la posición <input id="rxxOc" type="number" min="10" max="100" step="5" style="width:64px"> %</label><button id="rxxDl" class="y">⬇ Bajar CSV RXX</button><span id="rxxSt" class="note"></span></div>
+  <div id="rxxKpis" class="kpis"></div>
+  <div style="height:12px"></div>
   <div class="ptitle" style="margin:6px 0">Nivel de ocupación por zona y regla del Max <span class="note" style="font-weight:400">(fuente: cálculo del tablero: posiciones de picking con stock ÷ posiciones totales, por grupo de la ubicación)</span></div>
   <div id="rxmOcup" class="tbl" style="margin-bottom:12px;max-height:420px;overflow:auto"></div>
   <div id="rxmNote" class="note" style="margin-bottom:8px"></div>
@@ -638,10 +643,6 @@ table.cmp td.hi{color:var(--yellow2)}
   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px"><button id="regReset">Volver a los valores de hoy</button><span id="regSt" class="note"></span></div>
   <div class="ptitle" style="margin:6px 0">Reglas escritas</div>
   <div id="regTxt" class="note" style="line-height:1.6"></div>
-  <div class="ptitle" style="margin:16px 0 6px">📦 Carga RXX · Min/Max de todos los SKUs de la V L</div>
-  <div class="note" style="margin-bottom:8px">Para cuando el CD tira <b>RXX</b> (Min + demanda): el sistema usa el Min y el Max queda cargado en la masterdata. <b>Min</b> = demanda del día pico de los próximos 7 días, a caja. <b>Max</b> = llenado de la posición de picking (cubicación de la ubicación), a caja, con el tope de pallets de Carga RXM (sin frío). Si el Min no entra, el Max queda en Min + 1 caja. Sin cubicación: Max = el de la V L. Los SKUs fuera de la carga van en 0/0. No toca la Carga RXM.</div>
-  <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px"><label>Llenado de la posición <input id="rxxOc" type="number" min="10" max="100" step="5" style="width:64px"> %</label><button id="rxxDl" class="y">⬇ Bajar CSV RXX</button><span id="rxxSt" class="note"></span></div>
-  <div id="rxxKpis" class="kpis"></div>
 </div></div>
 <div class="wrap" id="t9" style="display:none">
   <div class="panel">
@@ -2287,7 +2288,6 @@ function renderReg(){regForm();document.querySelectorAll('#regForm [data-rg]').f
    '<b>6. Pallets:</b> Max al 90% o más de un pallet se redondea a pallet entero, con el tope de pallets de Carga RXM.',
    `<b>7. Min:</b> ${g(REG.minPct)}% del Max, por encima del stock para que dispare, con la suba gradual en zonas poco ocupadas si está prendida.`,
    `<b>8. Fuera de la carga (0/0):</b> ${ex.length?ex.join(', '):'ninguno'}.`].join('<br>');
-  try{rxxRender(P)}catch(e){console.error(e)}
   $('#regSt').textContent=JSON.stringify(REG)===JSON.stringify(REG_DEF)?'Valores de hoy':'Reglas cambiadas (se guardan en este navegador)'}
 function rxmRefresh(){try{const e=document.getElementById('t8');if(e&&e.style.display!=='none'&&typeof agg!=='undefined'&&agg&&mm)renderRxm()}catch(err){}}
 function renderRxm(){
@@ -2328,6 +2328,7 @@ function renderRxm(){
   let t='<thead><tr><th class="l">SKU</th><th class="l">Producto</th><th class="l">Grupo</th><th class="l">Pool</th><th class="l">Tipo</th><th>Stock picking</th><th>Demanda día</th><th>Mover a picking</th><th>Min V L</th><th>Max V L</th><th>Min sugerido</th><th>Max sugerido</th><th>Pallets</th><th>Batch TR</th><th>Empaque V L</th><th>Múltiplo</th></tr></thead><tbody>';
   for(const r of L.slice(0,1500))t+=`<tr><td class="l mono">${r.it.s}</td><td class="l nm" title="${esc(r.it.name)}">${esc(r.it.name)}</td><td class="l">${esc(r.it.grp)}</td><td class="l">${r.it.pool}</td><td class="l" style="color:${r.tipo==='Obligatorio'?'#ffd34d':'#8ec5ff'}">${r.tipo}${r.it.sinMM?' · sin Min/Max':''}</td><td>${f0(r.sIni)}</td><td>${f0(r.dd)}</td><td><b>${f0(r.q)}</b></td><td>${f0(r.it.min)}</td><td>${f0(r.it.maxV)}</td><td${(()=>{const m=rxmMin(r);return r.it.minUp>0?' style="color:#8ec5ff;font-weight:700" title="Min base '+f0(m-r.it.minUp)+' + '+f0(r.it.minUp)+' por zona bajo 90%"':''})()}>${f0(rxmMin(r))}${r.it.minUp>0?' ↑':''}</td><td style="${r.it.max>r.it.maxV?'color:#ffd34d;font-weight:700':''}">${f0(r.it.max)}${r.it.max>r.it.maxV?' ↑':''}</td><td style="${r.it.palAlert?'color:#ff9d97;font-weight:700':''}">${r.it.pal?nf1.format(r.it.pal):'—'}${r.it.palAlert?' ⚠':''}${r.it.palCap?' ✂':''}</td><td>${f0(r.it.batch)}</td><td>${f0(r.it.emp)}</td><td>${f0(r.it.unit)}</td></tr>`;
   $('#rxmTab').innerHTML=t+'</tbody>';
+  try{rxxRender(P)}catch(e){console.error(e)}
 }
 $('#rxmF').onchange=()=>renderRxm();
 $('#mfPct').onchange=$('#mfDmax').onchange=$('#mfSub').onchange=$('#mfDmin').onchange=$('#mfOrdA').onchange=$('#mfFilA').onchange=$('#mfFilB').onchange=()=>renderMfcFc();
@@ -2362,7 +2363,7 @@ $('#rxmCob').onchange=()=>{try{localStorage.setItem('cd47_rxmcob',String(rxmCobD
 try{const v=localStorage.getItem('cd47_rxmcob');if(v!=null)$('#rxmCob').value=v}catch(e){}
 try{const v=localStorage.getItem('cd47_rxmtol');if(v!=null)$('#rxmTol').value=v}catch(e){}
 function rxmCsv(c){return [c.H.join(',')].concat(c.rows.map(r=>r.join(','))).join('\n')}
-$('#rxxOc').onchange=e=>{const v=parseFloat(e.target.value);REG.rxxOc=v>0&&v<=100?v:REG_DEF.rxxOc;regGuardar();renderReg()};
+$('#rxxOc').onchange=e=>{const v=parseFloat(e.target.value);REG.rxxOc=v>0&&v<=100?v:REG_DEF.rxxOc;regGuardar();renderRxm()};
 $('#rxxDl').onclick=()=>{if(!rxmP){try{mmCalc();rxmP=planRXM(simCfg())}catch(e){}}if(!rxmP)return;const c=rxxCarga(rxmP);
   const mal=c.rows.filter(r=>!(r[1]>=0&&r[1]<=RXM_SANO&&r[2]>=0&&r[2]<=RXM_SANO));
   if(mal.length){toast(`NO se descargó: ${mal.length} SKU con Min/Max absurdo (${mal.slice(0,4).map(r=>r[0]+' → '+nf.format(r[2])).join(', ')}). Revisá el Empaque en la V L.`);return}
