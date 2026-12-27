@@ -638,6 +638,10 @@ table.cmp td.hi{color:var(--yellow2)}
   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px"><button id="regReset">Volver a los valores de hoy</button><span id="regSt" class="note"></span></div>
   <div class="ptitle" style="margin:6px 0">Reglas escritas</div>
   <div id="regTxt" class="note" style="line-height:1.6"></div>
+  <div class="ptitle" style="margin:16px 0 6px">📦 Carga RXX · Min/Max de todos los SKUs de la V L</div>
+  <div class="note" style="margin-bottom:8px">Para cuando el CD tira <b>RXX</b> (Min + demanda): el sistema usa el Min y el Max queda cargado en la masterdata. <b>Min</b> = demanda del día pico de los próximos 7 días, a caja. <b>Max</b> = llenado de la posición de picking (cubicación de la ubicación), a caja, con el tope de pallets de Carga RXM (sin frío). Si el Min no entra, el Max queda en Min + 1 caja. Sin cubicación: Max = el de la V L. Los SKUs fuera de la carga van en 0/0. No toca la Carga RXM.</div>
+  <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px"><label>Llenado de la posición <input id="rxxOc" type="number" min="10" max="100" step="5" style="width:64px"> %</label><button id="rxxDl" class="y">⬇ Bajar CSV RXX</button><span id="rxxSt" class="note"></span></div>
+  <div id="rxxKpis" class="kpis"></div>
 </div></div>
 <div class="wrap" id="t9" style="display:none">
   <div class="panel">
@@ -2050,7 +2054,7 @@ async function rxmLoadWms(file){
 }
 // Ocupación de ubicaciones por grupo del Sheet de operación (solapa SALUD DEPOSITO (OSO)): % de ocupación (columna G) del 06/12 21:5x. Tiene prioridad sobre la del tablero.
 const OCUP_SHEET={"TF":0.2326,"LP":0.0943,"CLP":0.0566,"CONMFC":0.1536,"REF":0.0796,"REFMFC":0.2604,"BEB1":0.3529,"BEB2":0.4618,"DES1":0.1105,"DES2":0.3891,"DES3":0.5132,"PM":0.7385,"SENSIBLES":0.3077,"SNA":0.0864,"MAS1":0.4091,"MAS2":0.1818,"CH1":0.0981,"CH2":0.8947,"CP1":0.122,"CP2":0.1554,"PAP":0.2305,"CIG":1.0638,"CONSIG":0.931,"JAULA":0.1667,"JAULAQ":2.2609,"FMFCAB":0.1457,"FMFCAU":0.2161,"FMFCBU":0.5911,"FMFCCU1":0.6188,"FMFCCU2":0.4768,"FMFCUP1":0.6447,"FMFCUP2":0.5,"QMFC":0.6695};
-const REG_DEF={modo:'dias',marg:10,minPct:75,dRef:4,dCon:2,dOc:4,dA:21,dB:45,dC:60,ocObj:90,ocF:6,zonObj:80,zonF:2,techoF:1.5,excl:''};
+const REG_DEF={modo:'dias',marg:10,minPct:75,dRef:4,dCon:2,dOc:4,dA:21,dB:45,dC:60,ocObj:90,ocF:6,zonObj:80,zonF:2,techoF:1.5,excl:'',rxxOc:90};
 let REG=Object.assign({},REG_DEF);try{const v=JSON.parse(localStorage.getItem('cd47_reglas')||'null');if(v&&typeof v==='object')for(const k of Object.keys(REG_DEF))if(v[k]!==undefined)REG[k]=v[k];if(v&&!v._v){if(+v.dCon===1.5)REG.dCon=REG_DEF.dCon;if(+v.dRef===3)REG.dRef=REG_DEF.dRef}}catch(e){}// 24/12: por defecto refrigerado 3->4 d y congelado 1,5->2 d (OK de Oso); las reglas guardadas antes con los valores viejos toman los nuevos
 const regExcl=()=>new Set(String(REG.excl||'').split(/[^0-9]+/).map(x=>+x).filter(x=>x>0));
 const GRUPO_FACTOR={};// sin ajustes manuales: la ocupacion objetivo (80%) ya sube/mantiene cada grupo
@@ -2206,6 +2210,39 @@ function rxmCarga(P){
   return {H:['producto','minStock','maxStock','diasCedi','diasProveedor','grupo'],rows,n:sel.size,ceros:rows.filter(r=>r[1]===0&&r[2]===0).length};
 }
 let rxmP=null,rxmDia=0;
+// Carga RXX (24-27/12, OK de Oso): todos los SKUs de la V L. Min = dia pico de 7 dias a caja; Max = llenado de la posicion (REG.rxxOc % de la cubicacion) a caja, tope de pallets sin frio
+function rxxCarga(P){
+  const IT=new Map();for(const it of P.items)IT.set(+it.s,it);
+  const EXC=regExcl(),oc=Math.min(100,Math.max(1,+REG.rxxOc||90))/100,T=rxmPalTope(),gcd=(a,b)=>b?gcd(b,a%b):a;
+  const rows=[],st={n:0,mn:0,mx:0,aj:0,sinCub:0,sinDem:0,cero:0,pal:0,exc:0,noEntra:0,filas:0};
+  for(const [s,info] of mm.map){if(!(+s>5))continue;
+    if(EXC.has(+s)){rows.push([+s,0,0,'','','']);st.exc++;continue}
+    const it=IT.get(+s),sk=skus.get(s)||skus.get(+s)||{};let unit;
+    if(it&&it.unit>0)unit=it.unit;else{const empV=+info.emp>0?Math.round(+info.emp):1,bR=Math.max(1,Math.round(sk.batch>0?sk.batch:(+info.emp>0?+info.emp:1))||1);unit=bR*empV/gcd(bR,empV)}
+    const cb=x=>Math.ceil(x/unit-1e-9)*unit;
+    let pk=0;if(it)for(let k=0;k<Math.min(7,it.d.length);k++)pk=Math.max(pk,it.d[k]||0);
+    const mn=pk>0?cb(pk):0;if(!(pk>0))st.sinDem++;
+    const vol=it&&it.vol>0?it.vol:+info.vol,uu=UBIC[String(s)];let mx=0;
+    if(uu&&uu[1]>0&&uu[2]>0&&uu[0]>=10000&&vol>0){mx=Math.floor(uu[0]*(uu[1]/uu[2])*oc/Math.min(Math.max(vol,1),1e5)/unit+1e-9)*unit;if(!(mx>0))st.noEntra++}
+    else{st.sinCub++;mx=+info.max>0?cb(+info.max):0}
+    const temp=(it&&it.temp)||sk.temp||'',pu=PALLET[String(s)];
+    if(pu>0&&temp!=='Refrigerado'&&temp!=='Congelado'){const tp=String(info.grp||'').toUpperCase()==='PM'?T.pm:T.r,capU=Math.floor(tp*pu/unit+1e-9)*unit;if(capU>0&&mx>capU){mx=capU;st.pal++}}
+    if(mn>0&&mn>=mx){mx=mn+unit;st.aj++}
+    if(mn===0&&mx===0)st.cero++;else{st.n++;st.mn+=mn;st.mx+=mx}
+    rows.push([+s,Math.round(mn),Math.round(mx),'','',''])}
+  {const ya=new Set(rows.map(r=>r[0]));for(const s of EXC)if(!ya.has(s)){rows.push([s,0,0,'','','']);st.exc++}}
+  rows.sort((a,b)=>a[0]-b[0]);st.filas=rows.length;
+  return {H:['producto','minStock','maxStock','diasCedi','diasProveedor','grupo'],rows,st}}
+function rxxRender(P){const el=$('#rxxKpis');if(!el)return;const oi=$('#rxxOc');if(oi&&document.activeElement!==oi)oi.value=REG.rxxOc;
+  const c=rxxCarga(P),x=c.st,K=(l,v,s,col)=>`<div class="kpi"><div class="l">${l}</div><div class="v" style="color:${col||'#9fe0a8'}">${v}</div><div class="s">${s}</div></div>`;
+  el.innerHTML=[K('SKUs con Min/Max',nf.format(x.n),`de ${nf.format(x.filas)} filas · ${nf.format(x.cero+x.exc)} en 0/0`),
+    K('Σ Min',nf.format(Math.round(x.mn)),'día pico de la semana'),
+    K('Σ Max',nf.format(Math.round(x.mx)),`llenado ${String(REG.rxxOc).replace('.',',')}% de la posición`),
+    K('Min ≥ Max',nf.format(x.aj),'Max subido a Min + 1 caja',x.aj?'#ffd34d':'#9fe0a8'),
+    K('Sin cubicación',nf.format(x.sinCub),'Max = el de la V L','#9aa4af'),
+    K('Sin demanda en 7 días',nf.format(x.sinDem),'Min en 0','#9aa4af'),
+    K('Recortados por pallets',nf.format(x.pal),'tope de Carga RXM','#9aa4af')].join('');
+  return c}
 function regResumen(){const f=x=>String(x).replace('.',',');return REG.modo==='pico'?`Max = día pico de la semana +${f(REG.marg)}% · Min ${f(REG.minPct)}%`:`Ocup. &lt;${f(REG.ocObj)}% o sin dato: A${f(REG.dA)}/B${f(REG.dB)}/C${f(REG.dC)} · ≥${f(REG.ocObj)}%: ${f(REG.dOc)} d · Refrig. ${f(REG.dRef)} d · Cong. ${f(REG.dCon)} d`}
 const REG_CAMPOS=[
  ['modo','Cómo se arma el Max','sel',[['dias','Días de cobertura por zona'],['pico','Día pico de la semana + margen']]],
@@ -2250,6 +2287,7 @@ function renderReg(){regForm();document.querySelectorAll('#regForm [data-rg]').f
    '<b>6. Pallets:</b> Max al 90% o más de un pallet se redondea a pallet entero, con el tope de pallets de Carga RXM.',
    `<b>7. Min:</b> ${g(REG.minPct)}% del Max, por encima del stock para que dispare, con la suba gradual en zonas poco ocupadas si está prendida.`,
    `<b>8. Fuera de la carga (0/0):</b> ${ex.length?ex.join(', '):'ninguno'}.`].join('<br>');
+  try{rxxRender(P)}catch(e){console.error(e)}
   $('#regSt').textContent=JSON.stringify(REG)===JSON.stringify(REG_DEF)?'Valores de hoy':'Reglas cambiadas (se guardan en este navegador)'}
 function rxmRefresh(){try{const e=document.getElementById('t8');if(e&&e.style.display!=='none'&&typeof agg!=='undefined'&&agg&&mm)renderRxm()}catch(err){}}
 function renderRxm(){
@@ -2324,6 +2362,13 @@ $('#rxmCob').onchange=()=>{try{localStorage.setItem('cd47_rxmcob',String(rxmCobD
 try{const v=localStorage.getItem('cd47_rxmcob');if(v!=null)$('#rxmCob').value=v}catch(e){}
 try{const v=localStorage.getItem('cd47_rxmtol');if(v!=null)$('#rxmTol').value=v}catch(e){}
 function rxmCsv(c){return [c.H.join(',')].concat(c.rows.map(r=>r.join(','))).join('\n')}
+$('#rxxOc').onchange=e=>{const v=parseFloat(e.target.value);REG.rxxOc=v>0&&v<=100?v:REG_DEF.rxxOc;regGuardar();renderReg()};
+$('#rxxDl').onclick=()=>{if(!rxmP){try{mmCalc();rxmP=planRXM(simCfg())}catch(e){}}if(!rxmP)return;const c=rxxCarga(rxmP);
+  const mal=c.rows.filter(r=>!(r[1]>=0&&r[1]<=RXM_SANO&&r[2]>=0&&r[2]<=RXM_SANO));
+  if(mal.length){toast(`NO se descargó: ${mal.length} SKU con Min/Max absurdo (${mal.slice(0,4).map(r=>r[0]+' → '+nf.format(r[2])).join(', ')}). Revisá el Empaque en la V L.`);return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([rxmCsv(c)],{type:'text/csv;charset=utf-8'}));
+  a.download=`CARGA_MINMAX_RXX_${new Date().toISOString().slice(0,10)}.csv`;a.click();URL.revokeObjectURL(a.href);
+  toast(`RXX: ${nf.format(c.st.n)} SKUs con Min/Max · ${nf.format(c.rows.length)} filas`)};
 $('#rxmDl').onclick=()=>{if(!rxmP)renderRxm();if(!rxmP)return;const c=rxmCarga(rxmP);
   const mal=c.rows.filter(r=>!(r[1]>=0&&r[1]<=RXM_SANO&&r[2]>=0&&r[2]<=RXM_SANO));
   if(mal.length){toast(`NO se descargó: ${mal.length} SKU con Min/Max absurdo (${mal.slice(0,4).map(r=>r[0]+' → '+nf.format(r[2])).join(', ')}). Revisá el Empaque en la V L.`);return}
